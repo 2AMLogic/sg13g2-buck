@@ -8,7 +8,7 @@
   "supply_tolerance": 0.0,
   "temperatures_c": [27],
   "corners": ["tt"],
-  "options": ["method=gear", "reltol=1e-4", "abstol=1e-10", "vntol=1e-7"],
+  "options": ["method=gear", "reltol=1e-4", "abstol=1e-10", "vntol=1e-7", "trtol=1"],
   "analyses": [
     "tran 1n 110u 0 1n",
     "let vswl = v(sw) - v(pgnd)",
