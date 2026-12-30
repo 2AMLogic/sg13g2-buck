@@ -47,5 +47,6 @@ This fixture demonstrates how clamped gate drive can coexist with larger gate-to
 
 ## Evidence needed for the next decision
 
+- The PVT grid alone does not sample local mismatch. The proposed [mismatch cases](../target-spec.md#local-mismatch-cases) assign VOUT accuracy to [#5](https://github.com/2AMLogic/sg13g2-buck/issues/5) and dead time to [#3](https://github.com/2AMLogic/sg13g2-buck/issues/3), then #5, with seeds, sample count and pass rules. Both rows stay deferred.
 - The [model smoke test](https://github.com/2AMLogic/sg13g2-buck/issues/2) exercises the devices and gate checker. The [reliability follow-up](https://github.com/2AMLogic/sg13g2-buck/issues/4) seeks polarity-, temperature-, geometry- and pulse-specific limits. Keep each unsupported condition open until a source covers it.
 - [Power-stage sizing](https://github.com/2AMLogic/sg13g2-buck/issues/3) supplies per-switch RON, gate charge, cross-conduction, current waveforms and preliminary metal widths. The [integrated qualification](https://github.com/2AMLogic/sg13g2-buck/issues/5) supplies regulation, PFM and shutdown current, package-inclusive efficiency and measured extracted area. Revisit the deferred targets in a new decision record with those results.
