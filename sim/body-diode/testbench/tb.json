@@ -1,0 +1,28 @@
+{
+  "name": "body-diode",
+  "netlist": "body-diode.spice",
+  "description": "Imposed drain excursions that forward-bias the drain-body junction of an HV NMOS and an HV PMOS. Not the buck converter.",
+  "claim": "The monitors' drain-junction current (PSP ijs/ijd mapped back to netlist terminals) equals the current in a series bulk ammeter on the pulse plateau, for both polarities. Model observability only: it rates nothing and says nothing about commutation in the converter.",
+  "nominal_supply_v": 3.0,
+  "supply_tolerance": 0.05,
+  "temperatures_c": [-40, 27, 125],
+  "analyses": [
+    "tran 0.5n 200n 0 0.25n",
+    "meas tran ibn find i(vbn) at=40n",
+    "meas tran ibp find i(vbp) at=40n",
+    "meas tran jls find @n.xls.nsg13_hv_nmos[ijs] at=40n",
+    "meas tran jhs find @n.xhs.nsg13_hv_pmos[ijs] at=40n"
+  ],
+  "measure": {
+    "ls_bulk_ua": "-ibn * 1e6",
+    "hs_bulk_ua": "ibp * 1e6",
+    "ls_model_over_bulk": "jls / (-ibn)",
+    "hs_model_over_bulk": "jhs / ibp"
+  },
+  "checks": {
+    "ls_bulk_ua": {"min": 0.1},
+    "hs_bulk_ua": {"min": 0.1},
+    "ls_model_over_bulk": {"min": 0.99, "max": 1.01},
+    "hs_model_over_bulk": {"min": 0.99, "max": 1.01}
+  }
+}

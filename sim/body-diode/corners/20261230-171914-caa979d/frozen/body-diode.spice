@@ -1,0 +1,16 @@
+* Body-diode observation bench (netlist fragment). Imposed waveforms only:
+* not a commutation simulation and not the buck converter.
+* Each power-switch type is held off with source and body at its own rail, and
+* its drain is pulsed 0.7 V past that rail, twice, 100 ns apart.
+* vdd_val is the high-side rail for this bench (3.0 V nominal).
+Vdd vdd 0 dc 'vdd_val'
+
+* Low-side NMOS: SW below ground. 0 V source in the bulk lead as an ammeter.
+Vswl swl 0 pulse(0 -0.7 20n 5n 5n 20n 100n)
+Vbn bn 0 0
+XLS swl 0 0 bn sg13_hv_nmos w=1000u l=0.6u ng=100 m=1
+
+* High-side PMOS: SW above the rail.
+Vswh swh 0 pulse('vdd_val' 'vdd_val+0.7' 20n 5n 5n 20n 100n)
+Vbp bp vdd 0
+XHS swh vdd vdd bp sg13_hv_pmos w=2000u l=0.5u ng=200 m=1

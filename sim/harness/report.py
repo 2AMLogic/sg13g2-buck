@@ -660,36 +660,65 @@ def matrix_conformance(tb: Testbench, points) -> dict:
 
 
 def stress_failures(results: list[PointResult]) -> list[dict]:
-    """One failure per device over its gate-to-source limit at any sample of
-    any completed point (:mod:`gate_stress`)."""
+    """One failure per device breaking a monitored rule at any sample of any
+    completed point (:mod:`gate_stress`)."""
     return [
-        {"measurement": f"|VGS| of {d['device']} ({d['model']})", "kind": "max",
-         "limit": d["limit_v"], "value": d["peak_v"], "at": r.point.corner_id}
+        {"measurement": f"|VGS| of {d['device']} ({d['model']}), rule {d['rule']}",
+         "kind": "max", "limit": d["limit_v"], "value": d["peak_v"], "at": r.point.corner_id}
         for r in results if r.stress is not None
         for d in r.stress["devices"] if d["violation"]
     ]
 
 
+_STATUS_RANK = {"pass": 0, "unqualified": 1, "violation": 2}
+
+
 def _stress_section(record: dict) -> list[str]:
+    """Per device, the worst of every point: status, signed extremes and
+    junction conduction. Only ``VGS`` can ever read ``pass``."""
     scored = [p for p in record.get("points", []) if p.get("stress")]
     if not scored:
         return []
-    worst: dict[str, dict] = {}
+    merged: dict[str, dict] = {}
     violations = 0
     for point in scored:
         for device in point["stress"]["devices"]:
             violations += bool(device["violation"])
-            held = worst.get(device["device"])
-            if held is None or not device["peak_v"] <= held["peak_v"]:
-                worst[device["device"]] = dict(device, at=point["corner_id"])
-    return [
-        "", "## Gate stress (|V(G) - V(S)| at every sampled instant)",
+            held = merged.setdefault(device["device"], {
+                "model": device["model"], "rule": device["rule"], "vgs": "pass",
+                "reasons": [], "ranges": {}, "junctions": {}})
+            vgs = device["quantities"]["VGS"]
+            if _STATUS_RANK[vgs["status"]] > _STATUS_RANK[held["vgs"]]:
+                held["vgs"] = vgs["status"]
+            if vgs.get("reason") and vgs["reason"] not in held["reasons"]:
+                held["reasons"].append(vgs["reason"])
+            for name, q in device["quantities"].items():
+                low, high = held["ranges"].get(name, (q["min_v"], q["max_v"]))
+                held["ranges"][name] = (min(low, q["min_v"]), max(high, q["max_v"]))
+            for name, junction in device.get("junctions", {}).items():
+                worst = held["junctions"].get(name)
+                if worst is None or junction["peak_a"] > worst["peak_a"]:
+                    held["junctions"][name] = dict(junction, at=point["corner_id"])
+    lines = [
+        "", "## Terminal stress monitors (every sampled instant)",
         f"{violations} violation(s) over {len(scored)} scored point(s). "
-        "VGD, VDS and body-diode bias are not checked.",
-        *(f"- `{name}` ({d['model']}): peak {_fmt(d['peak_v'])} V at t = {_fmt(d['time_s'])} s "
-          f"(@{d['at']}), limit {_fmt(d['limit_v'])} V" + (" **VIOLATION**" if d["violation"] else "")
-          for name, d in worst.items()),
+        "**SOA is NOT qualified by this record**: VGD, VDS, VBS, drain-to-body bias "
+        "and junction current have no published rating (`spec/device-limits.md`).",
     ]
+    for name, d in merged.items():
+        verdict = "**VIOLATION**" if d["vgs"] == "violation" else d["vgs"]
+        why = f" ({'; '.join(d['reasons'])})" if d["reasons"] else ""
+        ranges = ", ".join(f"{q} {_fmt(low)}..{_fmt(high)}"
+                           for q, (low, high) in d["ranges"].items())
+        lines.append(f"- `{name}` ({d['model']}): VGS {verdict}{why}, rule {d['rule']}. "
+                     f"Signed ranges in V: {ranges}. All but VGS unqualified.")
+        for junction, j in d["junctions"].items():
+            lines.append(
+                f"  - {junction}-body junction, unqualified: peak {_fmt(j['peak_a'])} A, "
+                f"forward bias {_fmt(j['peak_forward_v'])} V, {j['pulses']} pulse(s), "
+                f"width <= {_fmt(j['max_width_s'])} s, charge/pulse "
+                f"{_fmt(j['max_pulse_charge_c'])} C (@{j['at']})")
+    return lines
 
 
 def analyze_results(
