@@ -108,6 +108,7 @@ from pathlib import Path
 
 from . import evidence as evidence_mod
 from .corners import (
+    CONVERTER_SUPPLIES_V,
     DEFAULT_CORNER_SET,
     DEFAULT_NOMINAL_SUPPLY_V,
     DEFAULT_SUPPLY_TOLERANCE,
@@ -606,8 +607,6 @@ def _pvt_axes(manifest: dict, path: Path) -> tuple[float, float, tuple[float, ..
 
 
 def _required_supplies(manifest: dict, path: Path) -> tuple[float, ...]:
-    from .corners import CONVERTER_SUPPLIES_V
-
     if "required_supplies_v" not in manifest:
         return ()
     values = manifest["required_supplies_v"]

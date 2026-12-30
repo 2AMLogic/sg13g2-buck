@@ -21,11 +21,14 @@ Every SG13G2 MOSFET in a testbench is found from its netlist and monitored at ev
 
 ## Experiments
 
-[`nominal-switching/`](nominal-switching/testbench/tb.json): the switch stage and drivers of [`design/`](../design/) in a package, filter and load fixture at 3.00 V, 100 mA, 2.0 MHz, TT, 27 C. Open loop, from power-up to a settled window at 90-110 us, with every MOSFET monitored and both commutations measured ([`harness/commutation.py`](harness/commutation.py)). Records are under [`nominal-switching/records/`](nominal-switching/records/). Reproduce from `sim/` (about 13 min on one core, 5 GB of memory and 5 GB of scratch waveform that is not committed):
+[`nominal-switching/`](nominal-switching/README.md) exercises the [switch stage and drivers](../design/) in a package, filter and load fixture at 3.00 V, 100 mA, 2.0 MHz, TT, 27 C. The open-loop bench compares the mean output over 175–225 µs (100 periods) with 125–225 µs (200 periods). The difference must be below 0.36 mV. It monitors all 40 MOSFETs from power-up through 225.045 µs and measures [both commutations](harness/commutation.py) each cycle after enable. The [records](nominal-switching/records/) link to the frozen inputs and logs.
+
+From `sim/`, allow 30 minutes on one core, 12 GB of RAM and 3 GB for the binary waveform. The harness stores the waveform beside the edge CSV under `nominal-switching/corners/<record-id>/`. Git ignores the waveform.
 
 ```
 python3 nominal-switching/testbench/make_testbench.py   # only after editing design/ or the stimulus
-python3 -m harness.cli run nominal-switching --num-threads 1 --timeout 1800 --subset-reason "<why>"
+python3 -m harness.cli run nominal-switching --num-threads 1 --timeout 2400 \
+    --subset-reason "Milestone A nominal point only"
 ```
 
 The `gear` integration and tight tolerances in `tb.json` are needed for convergence: with default tolerances, or with 0 V ammeters in series with the power-switch drains, the transient stops with "timestep too small" at a switching edge. A change to the circuit or stimulus can bring that back.

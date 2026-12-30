@@ -234,9 +234,15 @@ selection error) than it did before.
 
 ### Recording a subset of the PVT matrix
 
-The mandated matrix is at least three process corners at -40/27/125 C and
-nominal supply +/-10 %, with every process/temperature/supply tuple present
-(`report.matrix_conformance`). A **recorded** `run` whose selected points
+The converter grid uses 2.70, 3.00 and 3.15 V from the [target spec](../../spec/target-spec.md).
+The harness uses these rails for every bench with `commutation` or
+`required_supplies_v`. If supplied, `required_supplies_v` must list each of
+the three voltages exactly once. The run selection can be smaller, including
+the nominal point alone. Independent model benches use nominal supply +/-10 %.
+
+The harness requires at least three process corners at -40/27/125 C with
+every process/temperature/supply tuple present (`report.matrix_conformance`).
+A **recorded** `run` whose selected points
 fall short of that is refused — one-line `error:` naming the gaps, exit 2 —
 unless it carries a nonblank justification:
 

@@ -316,31 +316,72 @@ def check(found: Sequence[Device], time: Sequence[float],
     return results
 
 
-def read_wave(path: Path, names: Sequence[str]) -> tuple[array, dict[str, array]]:
-    """Parse ``wrdata <file> time v(n1) ...``: a (scale, value) column pair
-    per vector, every scale equal to the time value. Read row by row into
-    packed arrays: a switching transient is millions of values."""
-    width = 2 * (len(names) + 1)
+def _read_binary(handle, names: Sequence[str]) -> list[array]:
+    """Read ngspice's real transient raw file, in native doubles, one row per step."""
+    header = {}
+    for line in handle:
+        if line.strip() == b"Variables:":
+            break
+        key, value = line.decode("ascii").strip().split(":", 1)
+        header[key] = value.strip()
+    width = len(names) + 1
+    points = int(header["No. Points"])
+    if (header["Plotname"] != "Transient Analysis" or header["Flags"] != "real"
+            or int(header["No. Variables"]) != width or points <= 0):
+        raise ValueError("unexpected binary waveform dimensions or type")
+    for index, name in enumerate(("time", *names)):
+        number, vector, _ = handle.readline().decode("ascii").lower().split()
+        # ngspice labels internal PSP vectors as currents or voltages.
+        if name.startswith("@") and vector.startswith(("i(@", "v(@")) and vector.endswith(")"):
+            vector = vector[2:-1]
+        elif name != "time" and not name.startswith(("v(", "i(")):
+            name = f"v({name})"
+        if int(number) != index or vector != name:
+            raise ValueError(f"unexpected vector {vector!r} at column {index}, expected {name!r}")
+    if handle.readline().strip() != b"Binary:":
+        raise ValueError("missing binary data")
+    columns = [array("d") for _ in range(width)]
+    for offset in range(0, points, 8192):
+        rows = array("d")
+        rows.fromfile(handle, min(8192, points - offset) * width)
+        for index, column in enumerate(columns):
+            column.extend(rows[index::width])
+    if handle.read(1):
+        raise ValueError("extra binary waveform data")
+    return columns
+
+
+def _read_wrdata(handle, names: Sequence[str]) -> list[array]:
+    """Read (scale, value) pairs, checking every scale against the time column."""
     columns = [array("d") for _ in range(len(names) + 1)]
+    for line in handle:
+        if not line.strip():
+            continue
+        row = line.split()
+        if len(row) != 2 * len(columns):
+            raise ValueError("wrong column count")
+        scales = {row[1], *row[0::2]}
+        if len(scales) != 1 and len({float(scale) for scale in scales}) != 1:
+            raise ValueError("inconsistent time scales")
+        for column, value in zip(columns, row[1::2]):
+            column.append(float(value))
+    return columns
+
+
+def read_wave(path: Path, names: Sequence[str]) -> tuple[array, dict[str, array]]:
+    """Read packed columns from binary ``write`` or text ``wrdata`` output."""
     try:
-        with path.open() as handle:
-            for line in handle:
-                if not line.strip():
-                    continue
-                row = line.split()
-                if len(row) != width:
-                    raise StressError(f"waveform {path.name} is empty or malformed")
-                scales = {row[1], *row[0::2]}
-                if len(scales) != 1 and len({float(scale) for scale in scales}) != 1:
-                    raise StressError(f"waveform {path.name} is empty or malformed")
-                for column, value in zip(columns, row[1::2]):
-                    column.append(float(value))
-    except StressError:
-        raise
-    except (OSError, ValueError) as exc:
+        with path.open("rb") as handle:
+            if handle.peek(6).startswith(b"Title:"):
+                columns = _read_binary(handle, names)
+            else:
+                columns = _read_wrdata(handle, names)
+    except (OSError, ValueError, KeyError, EOFError) as exc:
         raise StressError(f"cannot read waveform {path.name}: {exc}") from exc
     if not columns[0] or not all(map(math.isfinite, columns[0])):
         raise StressError(f"waveform {path.name} has missing or nonfinite time samples")
+    if any(a >= b for a, b in zip(columns[0], columns[0][1:])):
+        raise StressError(f"waveform {path.name} has non-increasing time samples")
     return columns[0], dict(zip(names, columns[1:]))
 
 

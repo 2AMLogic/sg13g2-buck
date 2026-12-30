@@ -1,5 +1,6 @@
 """The terminal stress monitors and their wiring into a run."""
 
+from array import array
 from pathlib import Path
 
 import pytest
@@ -83,6 +84,26 @@ def test_truncated_or_nonfinite_waveform_is_not_scored(tmp_path):
         wave.write_text(text)
         with pytest.raises(gate_stress.StressError):
             plan.score(wave)
+
+
+def test_binary_transient_keeps_every_sample_and_checks_vector_order(tmp_path):
+    wave = tmp_path / "point.wave"
+    header = (b"Title: test\nPlotname: Transient Analysis\nFlags: real\n"
+              b"No. Variables: 3\nNo. Points: 3\nVariables:\n"
+              b"0 time time\n1 v(g) voltage\n2 i(@n.x[ijd]) current\nBinary:\n")
+    data = array("d", [0, 0, 0, 1e-9, 3.4, 0.2, 2e-9, 0, 0]).tobytes()
+    names = ("g", "@n.x[ijd]")
+    wave.write_bytes(header + data)
+    time, series = gate_stress.read_wave(wave, names)
+    assert list(time) == [0, 1e-9, 2e-9]
+    assert list(series["g"]) == [0, 3.4, 0]
+    assert list(series["@n.x[ijd]"]) == [0, 0.2, 0]
+    with pytest.raises(gate_stress.StressError, match="unexpected vector"):
+        gate_stress.read_wave(wave, names[::-1])
+    for damaged in (data[:-1], data + b"\0"):
+        wave.write_bytes(header + damaged)
+        with pytest.raises(gate_stress.StressError):
+            gate_stress.read_wave(wave, names)
 
 
 @pytest.mark.parametrize("peak, verdict", [(3.3, "pass"), (3.4, "fail"), (None, "error")])

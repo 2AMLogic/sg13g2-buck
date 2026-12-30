@@ -355,12 +355,14 @@ def analyze(spec: Mapping, devices, time: Sequence[float],
             {name: window(values) for name, values in currents.items()},
             window(sw_low), window(sw_high), out, into,
         ))
+        # Compare with the peak drive still to come during this pulse. An
+        # early sample in the rising ramp cannot stand in for the on state.
+        remaining = drive[into][hi:bisect.bisect_left(time, reference)]
+        on_drive = max(_interp(time, drive[into], reference), max(remaining, default=0.0))
         if edge["dead_time_s"] is None:
             edge["status"] = "missing_gate_crossing"
         elif (stop < reference and win_margins[out][-1] <= 0 < win_margins[into][-1]
-              and _interp(time, drive[into], stop) >= 0.9 * max(
-                  _interp(time, drive[into], reference),
-                  *drive[into][hi:bisect.bisect_left(time, reference)], 0.0)):
+              and _interp(time, drive[into], stop) >= 0.9 * on_drive):
             edge.update(status="complete", gates_settled=True)
         else:
             edge["status"] = "gates_not_settled"

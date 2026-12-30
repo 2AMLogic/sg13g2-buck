@@ -10,10 +10,10 @@ From `sim/`, with `PDK_ROOT` / `PDK` pointing at IHP-Open-PDK 0.3.0:
 
 ```sh
 python3 -m harness.cli run nominal-switching --num-threads 1 --timeout 2400 \
-    --subset-reason "nominal point only"
+    --subset-reason "Milestone A nominal point only"
 ```
 
-Allow at least 30 minutes on one core and 12 GB of scratch space for the waveform. The harness keeps the waveform under `nominal-switching/_build/`.
+Allow 30 minutes on one core, 12 GB of RAM and 3 GB for the binary waveform. The harness keeps the waveform beside the edge CSV under `nominal-switching/corners/<record-id>/`.
 
 Tools of the recorded run: ngspice 47, IHP-Open-PDK 0.3.0 (`mos_tt`, `cap_typ`), and its compiled models (SHA-256 prefixes: `psp103` `2e4299c4`, `psp103_nqs` `839b1644`, `r3_cmc` `4fead17b`, `mosvar` `25e64a37`).
 

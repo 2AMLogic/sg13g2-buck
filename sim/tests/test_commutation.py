@@ -4,14 +4,16 @@ No PDK and no simulator needed."""
 from __future__ import annotations
 
 import importlib.util
+import json
 import re
 from array import array
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
 
-from harness import commutation, gate_stress
-from harness.corners import CORNERS, PvtPoint
+from harness import cli, commutation, gate_stress
+from harness.corners import CORNERS, DEFAULT_TEMPERATURES_C, PvtPoint, build_grid
 from harness.report import matrix_conformance
 from harness.testbench import load
 
@@ -90,6 +92,43 @@ def test_overlap_and_cross_conduction_are_reported_as_misses():
     assert not edge["meets_overlap"]
     # 0.1 A common to both channels over the whole window (> 2.5 ns).
     assert edge["worst_q_c"] > 0.25e-9 and not edge["meets_q"]
+
+
+def test_short_pulse_includes_late_cross_conduction_before_next_edge():
+    time = array("d", (k * DT for k in range(1600)))
+    devices, series = _series(time, ls_on_ns=23.0)
+    # HS command 74–104 ns. The old integration stopped at 94 ns and
+    # sampled the off state at 114 ns as its on-drive reference.
+    for k in range(740, len(time)):
+        series["v(hscmd)"][k] = 1.2 if k < 1040 else 0.0
+        series["v(lscmd)"][k] = 1.2 if k >= 1090 else 0.0
+        drive = min(2.4, (k - 740) * 0.008) if k < 1040 else 0.0
+        series["ghs"][k] = 3.0 - drive
+        series["gls"][k] = 2.4 if 950 <= k < 980 or k >= 1090 else 0.0
+    for device in devices:
+        ids = series[f"@n.{device.name}.n{device.model}[ids]"]
+        ids[950:980] = array("d", [0.12] * 30)
+
+    report = commutation.analyze(_spec(), devices, time, series)
+    incoming, outgoing = report["edges"][1:]
+    assert incoming["stop_s"] == pytest.approx(outgoing["start_s"], abs=1e-15)
+    assert incoming["q_c"] == pytest.approx(0.36e-9, abs=1e-15)
+    assert incoming["overlap_s"] == pytest.approx(report["total_overlap_s"], abs=1e-15)
+    assert incoming["overlap_s"] > 3e-9
+    scores = report["summary"]["ls_off_hs_on/all"]
+    assert scores["meets_q"] is False and scores["meets_overlap"] is False
+
+
+def test_short_pulse_still_rising_at_window_end_is_unscored():
+    devices, series = _series(TIME, ls_on_ns=23.0)
+    # The gate is above threshold at 55 ns but reaches full drive only
+    # just before the 60 ns command fall.
+    series["gls"] = [min(2.4, max(0.0, (t * 1e9 - 45) * 0.17))
+                     if t < 60e-9 else 0.0 for t in TIME]
+    report = commutation.analyze(_spec(), devices, TIME, series)
+    assert report["edges"][0]["status"] == "gates_not_settled"
+    scores = report["summary"]["hs_off_ls_on/all"]
+    assert scores["meets_q"] is None and scores["meets_overlap"] is None
 
 
 def test_missing_probe_is_refused():
@@ -223,6 +262,29 @@ def test_nominal_record_uses_the_converter_supply_grid():
     bench = load(BENCH)
     coverage = matrix_conformance(bench, [PvtPoint(CORNERS["tt"], 27, 3.0)])
     assert "supply: missing 2.70 V, 3.15 V" in coverage["missing"]
+
+
+@pytest.mark.parametrize("supplies", [[3.0], [3.0, 3.0, 3.0], [2.70, 3.0, 3.30]])
+def test_manifest_cannot_reduce_required_converter_grid(tmp_path, supplies):
+    bench = load(BENCH)
+    manifest = json.loads(bench.captured_manifest())
+    manifest["required_supplies_v"] = supplies
+    (tmp_path / "tb.json").write_text(json.dumps(manifest))
+    (tmp_path / bench.netlist.name).write_bytes(bench.captured_netlist())
+    with pytest.raises(ValueError, match="required_supplies_v"):
+        load(tmp_path)
+
+
+def test_nominal_supply_across_all_corners_still_requires_subset_reason():
+    bench = replace(load(BENCH), required_supplies_v=())
+    points = build_grid(list(CORNERS.values()), DEFAULT_TEMPERATURES_C, [3.0])
+    coverage = matrix_conformance(bench, points)
+    assert not coverage["full"]
+    assert coverage["coverage"]["absent"] == 30
+    assert coverage["coverage"]["expected"] == 45
+    assert not cli._subset_reason_ok(bench, points, "")
+    assert matrix_conformance(bench, build_grid(
+        list(CORNERS.values()), DEFAULT_TEMPERATURES_C, [2.70, 3.00, 3.15]))["full"]
 
 
 def test_nominal_output_doubling_windows_use_complete_pwm_periods():
