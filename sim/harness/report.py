@@ -53,8 +53,8 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
-from . import HARNESS_VERSION, UPSTREAM_PATTERN
-from .corners import DEFAULT_SUPPLY_TOLERANCE, DEFAULT_TEMPERATURES_C
+from . import HARNESS_VERSION, UPSTREAM_PATTERN, commutation
+from .corners import CONVERTER_SUPPLIES_V, DEFAULT_TEMPERATURES_C, supply_points
 from .evidence import BaseExtensions
 from .pdk import Pdk
 from .runner import PointResult
@@ -615,12 +615,10 @@ def matrix_conformance(tb: Testbench, points) -> dict:
     process = {p.corner.name for p in points}
 
     required_temps = {round(t, 6) for t in DEFAULT_TEMPERATURES_C}
-    nominal = tb.nominal_supply_v
-    required_supplies = {
-        round(nominal * (1.0 - DEFAULT_SUPPLY_TOLERANCE), 6),
-        round(nominal, 6),
-        round(nominal * (1.0 + DEFAULT_SUPPLY_TOLERANCE), 6),
-    }
+    if tb.commutation or tb.required_supplies_v:
+        required_supplies = set(CONVERTER_SUPPLIES_V)
+    else:
+        required_supplies = set(supply_points(tb.nominal_supply_v))
 
     missing: list[str] = []
     if not required_temps <= temps:
@@ -1059,6 +1057,11 @@ def render_markdown(record: dict) -> str:
             lines.append(f"- {describe_failure(failure)}")
 
     lines += _stress_section(record)
+    for point in record.get("points", []):
+        report = (point.get("stress") or {}).get("commutation")
+        if report:
+            lines += ["", f"## Commutation edges ({point['corner_id']})", ""]
+            lines += commutation.markdown(report)
 
     if record.get("evidence_dir"):
         lines += ["", "## Raw evidence"]

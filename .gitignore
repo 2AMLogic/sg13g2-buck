@@ -106,3 +106,7 @@ sim/pdk.local.json
 
 # Repo Skills Codex-side machine-local install metadata (never committed)
 .agents/skills/repo/.install-local.json
+
+# Switching-transient waveforms are several GB. Regenerate them with the
+# record's reproduction command. Logs, decks and edge tables are committed.
+sim/nominal-switching/corners/**/*.wave

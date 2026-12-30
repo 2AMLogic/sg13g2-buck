@@ -31,7 +31,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from collections.abc import Callable, Sequence
 
-from . import gate_stress
+from . import commutation, gate_stress
 from .corners import FAMILIES, PvtPoint, check_unique_artifact_ids
 from .pdk import Pdk
 from .testbench import (
@@ -310,7 +310,13 @@ def run_point(
     circuit = tb.captured_netlist().decode("utf-8")
     if extra_subckts is not None:
         circuit = "\n".join([*extra_subckts(pdk), circuit])
-    stress = gate_stress.plan(circuit, tb.analyses, tb.options, wave_name)
+    probes = analyze = None
+    if tb.commutation:
+        probes = lambda found: commutation.probes(tb.commutation, found)  # noqa: E731
+    stress = gate_stress.plan(circuit, tb.analyses, tb.options, wave_name, probes)
+    if tb.commutation:
+        analyze = lambda t, v: commutation.analyze(  # noqa: E731
+            tb.commutation, stress.devices, t, v)
     deck_text = compose_deck(
         tb, pdk, point, num_threads=num_threads, extra_subckts=extra_subckts,
         extra_control=stress.export_lines, pre_control=stress.save_lines,
@@ -404,10 +410,13 @@ def run_point(
         )
 
     report = None
-    if stress.applicable:
+    if stress.applicable or tb.commutation:
         try:
-            report = stress.score(wave_path, point.temp_c)
-        except gate_stress.StressError as exc:
+            report = stress.score(wave_path, point.temp_c, analyze, "commutation")
+            if tb.commutation:
+                commutation.write_csv(report["commutation"],
+                                      log_dir / f"{point.corner_id}.edges.csv")
+        except (gate_stress.StressError, commutation.CommutationError) as exc:
             # A point that cannot be checked is a failed point, never a clean one.
             with log_path.open("a") as log:
                 log.write(f"\ngate stress unscored: {exc}\n")

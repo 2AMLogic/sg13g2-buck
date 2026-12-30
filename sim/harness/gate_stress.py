@@ -47,8 +47,10 @@ from __future__ import annotations
 
 import math
 import re
+from array import array
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from itertools import chain
 from pathlib import Path
 
 from .testbench import _logical_lines, directive_kind
@@ -192,21 +194,21 @@ def stop_time(analyses: Sequence[str], options: Sequence[str] = (), circuit: str
 
 
 def _extremes(time: Sequence[float], values: Sequence[float]) -> dict:
-    low = min(range(len(values)), key=values.__getitem__)
-    high = max(range(len(values)), key=values.__getitem__)
-    return {"min_v": values[low], "min_time_s": time[low],
-            "max_v": values[high], "max_time_s": time[high]}
+    low, high = min(values), max(values)
+    return {"min_v": low, "min_time_s": time[values.index(low)],
+            "max_v": high, "max_time_s": time[values.index(high)]}
 
 
-def _judge_vgs(device: Device, values: Sequence[float], temp_c: float | None) -> dict:
+def _judge_vgs(device: Device, extremes: Mapping[str, float], temp_c: float | None) -> dict:
     """Status of the one quantity that has a published rule."""
     rule = RULES[device.model]
     sign = 1 if "nmos" in device.model else -1
     result = {"rule": rule.rule_id, "limit_v": rule.limit_v}
-    if max(map(abs, values)) > rule.limit_v:
+    low, high = extremes["min_v"], extremes["max_v"]
+    if max(abs(low), abs(high)) > rule.limit_v:
         return {**result, "status": "violation"}
     reasons = []
-    if max(-sign * v for v in values) > NOISE_V:
+    if (-low if sign > 0 else high) > NOISE_V:
         reasons.append("opposite-polarity VGS has no rating")
     if temp_c is None or device.trise or abs(temp_c - rule.temp_c) > 1e-6:
         reasons.append(f"rated at {rule.temp_c:g} C only")
@@ -222,26 +224,28 @@ def _judge_vgs(device: Device, values: Sequence[float], temp_c: float | None) ->
 
 def _junction(time: Sequence[float], bias: Sequence[float], current: Sequence[float]) -> dict:
     """Forward conduction of one junction; ``bias`` is anode minus cathode."""
-    peak = max(range(len(current)), key=current.__getitem__)
+    peak = max(current)
+    peak_bias = max(bias)
     forward = [max(i, 0.0) for i in current]
     steps = [(forward[k] + forward[k + 1]) / 2 * (time[k + 1] - time[k])
              for k in range(len(time) - 1)]
     pulses: list[dict] = []
     start = None
-    for k, volts in enumerate([*bias, -math.inf]):
-        if volts > FORWARD_V and start is None:
-            start = k
-        elif volts <= FORWARD_V and start is not None:
-            # Edges are resolved to the neighbouring samples (upper bound).
-            first, last = max(start - 1, 0), min(k, len(time) - 1)
-            pulses.append({"start_s": time[first], "width_s": time[last] - time[first],
-                           "charge_c": sum(steps[first:last])})
-            start = None
+    if peak_bias > FORWARD_V:
+        for k, volts in enumerate(chain(bias, (-math.inf,))):
+            if volts > FORWARD_V and start is None:
+                start = k
+            elif volts <= FORWARD_V and start is not None:
+                # Edges are resolved to the neighbouring samples (upper bound).
+                first, last = max(start - 1, 0), min(k, len(time) - 1)
+                pulses.append({"start_s": time[first], "width_s": time[last] - time[first],
+                               "charge_c": sum(steps[first:last])})
+                start = None
     span = pulses[-1]["start_s"] - pulses[0]["start_s"] if len(pulses) > 1 else 0.0
     return {
         "status": "unqualified",
-        "peak_forward_v": max(bias),
-        "peak_a": max(current[peak], 0.0), "peak_time_s": time[peak],
+        "peak_forward_v": peak_bias,
+        "peak_a": max(peak, 0.0), "peak_time_s": time[current.index(peak)],
         "charge_c": sum(steps),
         "pulses": len(pulses),
         "max_width_s": max((p["width_s"] for p in pulses), default=0.0),
@@ -280,14 +284,15 @@ def check(found: Sequence[Device], time: Sequence[float],
                   for name, (p, n) in QUANTITIES.items()}
         quantities = {name: {**_extremes(time, values), "status": "unqualified"}
                       for name, values in signed.items()}
-        quantities["VGS"].update(_judge_vgs(device, signed["VGS"], temp_c))
-        magnitudes = [abs(x) for x in signed["VGS"]]
-        index = max(range(len(magnitudes)), key=magnitudes.__getitem__)
-        violation = quantities["VGS"]["status"] == "violation"
+        vgs = quantities["VGS"]
+        vgs.update(_judge_vgs(device, vgs, temp_c))
+        peak, peak_time = max((abs(vgs["min_v"]), -vgs["min_time_s"]),
+                              (abs(vgs["max_v"]), -vgs["max_time_s"]))
+        violation = vgs["status"] == "violation"
         result = {
             "device": device.name, "model": device.model,
             "w_m": device.w_m, "l_m": device.l_m, "mult": device.mult, "temp_c": temp_c,
-            "limit_v": device.limit_v, "peak_v": magnitudes[index], "time_s": time[index],
+            "limit_v": device.limit_v, "peak_v": peak, "time_s": -peak_time,
             "violation": violation,
             "rule": RULES[device.model].rule_id,
             "quantities": quantities,
@@ -311,19 +316,73 @@ def check(found: Sequence[Device], time: Sequence[float],
     return results
 
 
-def read_wave(path: Path, names: Sequence[str]) -> tuple[list[float], dict[str, list[float]]]:
-    """Parse ``wrdata <file> time v(n1) ...``: a (scale, value) column pair
-    per vector, every scale equal to the time value."""
+def _read_binary(handle, names: Sequence[str]) -> list[array]:
+    """Read ngspice's real transient raw file, in native doubles, one row per step."""
+    header = {}
+    for line in handle:
+        if line.strip() == b"Variables:":
+            break
+        key, value = line.decode("ascii").strip().split(":", 1)
+        header[key] = value.strip()
+    width = len(names) + 1
+    points = int(header["No. Points"])
+    if (header["Plotname"] != "Transient Analysis" or header["Flags"] != "real"
+            or int(header["No. Variables"]) != width or points <= 0):
+        raise ValueError("unexpected binary waveform dimensions or type")
+    for index, name in enumerate(("time", *names)):
+        number, vector, _ = handle.readline().decode("ascii").lower().split()
+        # ngspice labels internal PSP vectors as currents or voltages.
+        if name.startswith("@") and vector.startswith(("i(@", "v(@")) and vector.endswith(")"):
+            vector = vector[2:-1]
+        elif name != "time" and not name.startswith(("v(", "i(")):
+            name = f"v({name})"
+        if int(number) != index or vector != name:
+            raise ValueError(f"unexpected vector {vector!r} at column {index}, expected {name!r}")
+    if handle.readline().strip() != b"Binary:":
+        raise ValueError("missing binary data")
+    columns = [array("d") for _ in range(width)]
+    for offset in range(0, points, 8192):
+        rows = array("d")
+        rows.fromfile(handle, min(8192, points - offset) * width)
+        for index, column in enumerate(columns):
+            column.extend(rows[index::width])
+    if handle.read(1):
+        raise ValueError("extra binary waveform data")
+    return columns
+
+
+def _read_wrdata(handle, names: Sequence[str]) -> list[array]:
+    """Read (scale, value) pairs, checking every scale against the time column."""
+    columns = [array("d") for _ in range(len(names) + 1)]
+    for line in handle:
+        if not line.strip():
+            continue
+        row = line.split()
+        if len(row) != 2 * len(columns):
+            raise ValueError("wrong column count")
+        scales = {row[1], *row[0::2]}
+        if len(scales) != 1 and len({float(scale) for scale in scales}) != 1:
+            raise ValueError("inconsistent time scales")
+        for column, value in zip(columns, row[1::2]):
+            column.append(float(value))
+    return columns
+
+
+def read_wave(path: Path, names: Sequence[str]) -> tuple[array, dict[str, array]]:
+    """Read packed columns from binary ``write`` or text ``wrdata`` output."""
     try:
-        rows = [[float(t) for t in line.split()]
-                for line in path.read_text().splitlines() if line.strip()]
-    except (OSError, ValueError) as exc:
+        with path.open("rb") as handle:
+            if handle.peek(6).startswith(b"Title:"):
+                columns = _read_binary(handle, names)
+            else:
+                columns = _read_wrdata(handle, names)
+    except (OSError, ValueError, KeyError, EOFError) as exc:
         raise StressError(f"cannot read waveform {path.name}: {exc}") from exc
-    width = 2 * (len(names) + 1)
-    if not rows or any(len(r) != width or len({r[1], *r[0::2]}) != 1 for r in rows):
-        raise StressError(f"waveform {path.name} is empty or malformed")
-    return ([r[1] for r in rows],
-            {name: [r[2 * i + 3] for r in rows] for i, name in enumerate(names)})
+    if not columns[0] or not all(map(math.isfinite, columns[0])):
+        raise StressError(f"waveform {path.name} has missing or nonfinite time samples")
+    if any(a >= b for a, b in zip(columns[0], columns[0][1:])):
+        raise StressError(f"waveform {path.name} has non-increasing time samples")
+    return columns[0], dict(zip(names, columns[1:]))
 
 
 @dataclass(frozen=True)
@@ -337,6 +396,9 @@ class Plan:
     problem: str = ""
     #: Control lines that must run before the analysis.
     save_lines: tuple[str, ...] = ()
+    #: Extra exported vectors, for a consumer of the same waveform
+    #: (:mod:`commutation`).
+    probes: tuple[str, ...] = ()
 
     @property
     def applicable(self) -> bool:
@@ -346,18 +408,28 @@ class Plan:
     def current_names(self) -> tuple[str, ...]:
         return tuple(n for d in self.devices for n in d.junction_vectors())
 
-    def score(self, wave: Path, temp_c: float | None = None) -> dict:
+    def score(self, wave: Path, temp_c: float | None = None,
+              analyze=None, key: str = "") -> dict:
+        """``analyze(time, series)``, when given, reads the same samples and
+        its result lands under ``key``."""
         if self.problem:
             raise StressError(self.problem)
-        time, series = read_wave(wave, (*self.nodes, *self.current_names))
+        time, series = read_wave(wave, (*self.nodes, *self.current_names, *self.probes))
         if time[-1] < self.stop_time_s * (1 - 1e-6):
             raise StressError(f"waveform ends at {time[-1]:g} s, before the "
                               f"planned {self.stop_time_s:g} s")
-        return {"samples": len(time), "duration_s": time[-1],
-                "devices": check(self.devices, time, series, series, temp_c)}
+        for name in self.probes:
+            if not all(map(math.isfinite, series[name])):
+                raise StressError(f"{wave.name}: nonfinite probe {name!r}")
+        report = {"samples": len(time), "duration_s": time[-1],
+                  "devices": check(self.devices, time, series, series, temp_c)}
+        if analyze is not None:
+            report[key] = analyze(time, series)
+        return report
 
 
-def plan(circuit: str, analyses: Sequence[str], options: Sequence[str], wave_name: str) -> Plan:
+def plan(circuit: str, analyses: Sequence[str], options: Sequence[str], wave_name: str,
+         probes=None) -> Plan:
     """Plan the check; ``wave_name`` is a bare file name (``wrdata`` cannot
     quote a path) that ngspice writes into its working directory."""
     try:
@@ -370,9 +442,19 @@ def plan(circuit: str, analyses: Sequence[str], options: Sequence[str], wave_nam
     nodes = tuple(sorted(
         {n for d in found for n in (d.drain, d.gate, d.source, d.bulk)} - set(GROUND)))
     currents = [n for d in found for n in d.junction_vectors()]
-    vectors = " ".join(["time", *(f"v({n})" for n in nodes), *currents])
+    try:
+        extra = tuple(probes(found)) if probes is not None else ()
+    except ValueError as exc:
+        return Plan(problem=str(exc))
+    vectors = " ".join(["time", *(f"v({n})" for n in nodes), *currents, *extra])
     # One 'save' per device keeps the lines short; 'all' keeps the node
     # voltages and branch currents the measurements use.
-    save = ("save all", *(f"save {' '.join(d.junction_vectors())}" for d in found))
-    return Plan(found, nodes, ("setplot tran1", f"wrdata {wave_name} {vectors}"), stop,
-                save_lines=save)
+    save = ("save all", *(f"save {' '.join(d.junction_vectors())}" for d in found),
+            *(f"save {v}" for v in extra if v.startswith("@")))
+    # A switching run exports hundreds of millions of values. Keep the solver's
+    # doubles and a single time scale instead of formatting each pair as text.
+    export = ("setplot tran1", f"wrdata {wave_name} {vectors}")
+    if extra:
+        export = ("setplot tran1", "set filetype=binary", f"write {wave_name} {vectors}")
+    return Plan(found, nodes, export, stop,
+                save_lines=save, probes=extra)

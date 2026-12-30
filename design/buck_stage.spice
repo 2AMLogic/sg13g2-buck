@@ -1,0 +1,73 @@
+* Open-loop SG13G2 synchronous buck: power switches, gate drivers and level
+* shifters. Nominal starting geometry (issue #3 milestone A); NOT sized.
+*
+* Ports (die nodes): vin pgnd sw | vdd12 (1.20 V logic) | vdrv (pgnd + 2.4 V)
+*   vneg (vin - 2.4 V) | vcas (vin - 3.0 V cascode bias) | hscmd lscmd (1.2 V commands, high = switch on)
+* Matching schematic: design/buck_stage.sch
+
+* ---- power switches ---------------------------------------------------------
+XHS sw ghs vin vin sg13_hv_pmos w=16000u l=0.5u ng=1600 m=1
+XLS sw gls pgnd pgnd sg13_hv_nmos w=6000u l=0.6u ng=600 m=1
+* Series gate resistors limit switch-node slew.
+Rsghs ghd ghs 10
+Rsgls gld gls 20
+* Off-state pulls hold the switches off while the drivers have no rails.
+Rghs ghs vin 100k
+Rgls gls pgnd 100k
+
+* ---- 1.20 V command inverters (LV) ------------------------------------------
+XHAP hn hscmd vdd12 vdd12 sg13_lv_pmos w=8u l=0.13u ng=2 m=1
+XHAN hn hscmd pgnd pgnd sg13_lv_nmos w=4u l=0.13u ng=1 m=1
+XHBP hp hn vdd12 vdd12 sg13_lv_pmos w=8u l=0.13u ng=2 m=1
+XHBN hp hn pgnd pgnd sg13_lv_nmos w=4u l=0.13u ng=1 m=1
+XLAP ln lscmd vdd12 vdd12 sg13_lv_pmos w=8u l=0.13u ng=2 m=1
+XLAN ln lscmd pgnd pgnd sg13_lv_nmos w=4u l=0.13u ng=1 m=1
+XLBP lp ln vdd12 vdd12 sg13_lv_pmos w=8u l=0.13u ng=2 m=1
+XLBN lp ln pgnd pgnd sg13_lv_nmos w=4u l=0.13u ng=1 m=1
+
+* ---- 1.2 V to 2.4 V level shifter, high-side path ---------------------------
+XHN1 hqb hp pgnd pgnd sg13_hv_nmos w=40u l=0.6u ng=8 m=1
+XHN2 hq hn pgnd pgnd sg13_hv_nmos w=40u l=0.6u ng=8 m=1
+XHP1 hqb hq vdrv vdrv sg13_hv_pmos w=3u l=0.5u ng=1 m=1
+XHP2 hq hqb vdrv vdrv sg13_hv_pmos w=3u l=0.5u ng=1 m=1
+
+* ---- shift into the vin-referenced domain (cross-coupled, cascoded) ---------
+* hq high pulls m1 low (towards vneg); cascodes stop m1/m2 falling to pgnd.
+* Their gates follow VIN (vcas = vin - 3.0 V): with gates at pgnd, supply and
+* ground ringing took |VGS| to 3.8 V (record 20261230-210101-0113ecf).
+XUN1 c1 hq pgnd pgnd sg13_hv_nmos w=20u l=0.6u ng=4 m=1
+XUN2 c2 hqb pgnd pgnd sg13_hv_nmos w=20u l=0.6u ng=4 m=1
+XUC1 c1 vcas m1 vin sg13_hv_pmos w=30u l=0.5u ng=6 m=1
+XUC2 c2 vcas m2 vin sg13_hv_pmos w=30u l=0.5u ng=6 m=1
+XUP1 m1 m2 vin vin sg13_hv_pmos w=5u l=0.5u ng=1 m=1
+XUP2 m2 m1 vin vin sg13_hv_pmos w=5u l=0.5u ng=1 m=1
+* Keeper: the latch defaults to "high-side off".
+Rkhs m1 vin 500k
+
+* ---- high-side driver, between vin and vneg ---------------------------------
+XH1P h1 m1 vin vin sg13_hv_pmos w=15u l=0.5u ng=3 m=1
+XH1N h1 m1 vneg vneg sg13_hv_nmos w=5u l=0.6u ng=1 m=1
+XH2P h2 h1 vin vin sg13_hv_pmos w=72u l=0.5u ng=12 m=1
+XH2N h2 h1 vneg vneg sg13_hv_nmos w=24u l=0.6u ng=4 m=1
+XH3P h3 h2 vin vin sg13_hv_pmos w=360u l=0.5u ng=60 m=1
+XH3N h3 h2 vneg vneg sg13_hv_nmos w=120u l=0.6u ng=20 m=1
+XH4P ghd h3 vin vin sg13_hv_pmos w=1800u l=0.5u ng=200 m=1
+XH4N ghd h3 vneg vneg sg13_hv_nmos w=600u l=0.6u ng=100 m=1
+
+* ---- 1.2 V to 2.4 V level shifter, low-side path ----------------------------
+XLN1 lqb lp pgnd pgnd sg13_hv_nmos w=40u l=0.6u ng=8 m=1
+XLN2 lq ln pgnd pgnd sg13_hv_nmos w=40u l=0.6u ng=8 m=1
+XLP1 lqb lq vdrv vdrv sg13_hv_pmos w=3u l=0.5u ng=1 m=1
+XLP2 lq lqb vdrv vdrv sg13_hv_pmos w=3u l=0.5u ng=1 m=1
+* Keeper: defaults to "low-side off".
+Rkls lq pgnd 500k
+
+* ---- low-side driver, between vdrv and pgnd ---------------------------------
+XL1P l1 lq vdrv vdrv sg13_hv_pmos w=9u l=0.5u ng=1 m=1
+XL1N l1 lq pgnd pgnd sg13_hv_nmos w=3u l=0.6u ng=1 m=1
+XL2P l2 l1 vdrv vdrv sg13_hv_pmos w=36u l=0.5u ng=6 m=1
+XL2N l2 l1 pgnd pgnd sg13_hv_nmos w=12u l=0.6u ng=2 m=1
+XL3P l3 l2 vdrv vdrv sg13_hv_pmos w=144u l=0.5u ng=24 m=1
+XL3N l3 l2 pgnd pgnd sg13_hv_nmos w=48u l=0.6u ng=8 m=1
+XL4P gld l3 vdrv vdrv sg13_hv_pmos w=720u l=0.5u ng=100 m=1
+XL4N gld l3 pgnd pgnd sg13_hv_nmos w=240u l=0.6u ng=40 m=1
