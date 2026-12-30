@@ -19,7 +19,7 @@ DUTY_START = 0.06
 T_EN = 3e-6              # first command pulse; rails are valid from 1.1 us
 T_SOFT = 40e-6           # raised-cosine duty ramp
 T_STOP = 110e-6
-DT_HS_TO_LS = 4.0e-9     # commanded: HS command falls -> LS command rises
+DT_HS_TO_LS = 5.0e-9     # commanded: HS command falls -> LS command rises
 DT_LS_TO_HS = 3.0e-9     # commanded: LS command falls -> HS command rises
 EDGE = 0.2e-9
 V_LOGIC = 1.2
@@ -79,6 +79,10 @@ Cdrv vdrv pgnd 200p
 Bneg vin vnegs v = min(2.4, max(v(pvin), 0))
 Rneg vnegs vneg 2
 Cneg vin vneg 200p
+* Cascode gate bias: 3.0 V below die VIN (gate current only).
+Bcas vin vcass v = min(3.0, max(v(pvin), 0))
+Rcas vcass vcas 2
+Ccas vin vcas 20p
 * 1.20 V logic supply.
 Vdd12 vdd12s pgnd pwl(0 0 0.1u 0 1.1u 1.2)
 Rdd12 vdd12s vdd12 2

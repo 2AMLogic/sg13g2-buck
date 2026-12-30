@@ -2,7 +2,7 @@
 * shifters. Nominal starting geometry (issue #3 milestone A); NOT sized.
 *
 * Ports (die nodes): vin pgnd sw | vdd12 (1.20 V logic) | vdrv (pgnd + 2.4 V)
-*   vneg (vin - 2.4 V) | hscmd lscmd (1.2 V commands, high = switch on)
+*   vneg (vin - 2.4 V) | vcas (vin - 3.0 V cascode bias) | hscmd lscmd (1.2 V commands, high = switch on)
 * Matching schematic: design/buck_stage.sch
 
 * ---- power switches ---------------------------------------------------------
@@ -33,10 +33,12 @@ XHP2 hq hqb vdrv vdrv sg13_hv_pmos w=3u l=0.5u ng=1 m=1
 
 * ---- shift into the vin-referenced domain (cross-coupled, cascoded) ---------
 * hq high pulls m1 low (towards vneg); cascodes stop m1/m2 falling to pgnd.
+* Their gates follow VIN (vcas = vin - 3.0 V): with gates at pgnd, supply and
+* ground ringing took |VGS| to 3.8 V (record 20261230-210101-0113ecf).
 XUN1 c1 hq pgnd pgnd sg13_hv_nmos w=20u l=0.6u ng=4 m=1
 XUN2 c2 hqb pgnd pgnd sg13_hv_nmos w=20u l=0.6u ng=4 m=1
-XUC1 c1 pgnd m1 vin sg13_hv_pmos w=30u l=0.5u ng=6 m=1
-XUC2 c2 pgnd m2 vin sg13_hv_pmos w=30u l=0.5u ng=6 m=1
+XUC1 c1 vcas m1 vin sg13_hv_pmos w=30u l=0.5u ng=6 m=1
+XUC2 c2 vcas m2 vin sg13_hv_pmos w=30u l=0.5u ng=6 m=1
 XUP1 m1 m2 vin vin sg13_hv_pmos w=5u l=0.5u ng=1 m=1
 XUP2 m2 m1 vin vin sg13_hv_pmos w=5u l=0.5u ng=1 m=1
 * Keeper: the latch defaults to "high-side off".

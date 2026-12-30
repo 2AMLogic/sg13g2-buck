@@ -12,7 +12,7 @@ from __future__ import annotations
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-PORTS = ("vin", "pgnd", "sw", "vdd12", "vdrv", "vneg", "hscmd", "lscmd")
+PORTS = ("vin", "pgnd", "sw", "vdd12", "vdrv", "vneg", "vcas", "hscmd", "lscmd")
 
 #: Pin offsets of the PDK and xschem symbols, in netlist order.
 PINS = {

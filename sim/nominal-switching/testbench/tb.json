@@ -34,6 +34,9 @@
     "meas tran swh_max_set max vswh from=90u to=110u",
     "meas tran vpin_min min vpins from=1.1u to=110u",
     "meas tran vpin_max max vpins",
+    "meas tran vpin_min_set min vpins from=90u to=110u",
+    "meas tran vpin_max_set max vpins from=90u to=110u",
+    "meas tran vpin_avg avg vpins from=90u to=110u",
     "meas tran pin_avg avg pin from=90u to=110u",
     "meas tran pout_avg avg pout from=90u to=110u"
   ],
@@ -54,6 +57,9 @@
     "sw_above_vin_settled_v": "swh_max_set",
     "vin_pins_min_v": "vpin_min",
     "vin_pins_max_v": "vpin_max",
+    "vin_pins_min_settled_v": "vpin_min_set",
+    "vin_pins_max_settled_v": "vpin_max_set",
+    "vin_pins_avg_settled_v": "vpin_avg",
     "pin_mw": "pin_avg * 1e3",
     "pout_mw": "pout_avg * 1e3"
   },
@@ -61,7 +67,9 @@
     "vout_avg_v": {"min": 1.164, "max": 1.236, "description": "bench is at its stated 1.20 V operating point (open-loop trim, not a regulation claim)"},
     "vout_drift_mv": {"max": 5, "description": "the measurement window is settled"},
     "il_avg_ma": {"min": 95, "max": 105, "description": "bench is at its stated 100 mA load"},
-    "vin_pins_min_v": {"min": 2.99, "max": 3.01, "description": "delivered VIN at the package pins"}
+    "vin_pins_avg_settled_v": {"min": 2.99, "max": 3.01, "description": "bench is at its stated 3.00 V delivered VIN"},
+    "vin_pins_min_settled_v": {"min": 2.70, "description": "ratified delivered envelope, ripple included (DR-0001)"},
+    "vin_pins_max_settled_v": {"max": 3.15, "description": "ratified delivered envelope, ripple included (DR-0001)"}
   },
   "commutation": {
     "high": "xhs",

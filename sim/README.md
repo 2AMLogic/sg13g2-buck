@@ -21,6 +21,15 @@ Every SG13G2 MOSFET in a testbench is found from its netlist and monitored at ev
 
 ## Experiments
 
+[`nominal-switching/`](nominal-switching/testbench/tb.json): the switch stage and drivers of [`design/`](../design/) in a package, filter and load fixture at 3.00 V, 100 mA, 2.0 MHz, TT, 27 C. Open loop, from power-up to a settled window at 90-110 us, with every MOSFET monitored and both commutations measured ([`harness/commutation.py`](harness/commutation.py)). Records are under [`nominal-switching/records/`](nominal-switching/records/). Reproduce from `sim/` (about 15 min on one core, ~1 GB of memory, a few GB of scratch waveform that is not committed):
+
+```
+python3 nominal-switching/testbench/make_testbench.py   # only after editing design/ or the stimulus
+python3 -m harness.cli run nominal-switching --num-threads 1 --timeout 1800 --subset-reason "<why>"
+```
+
+The `gear` integration and tight tolerances in `tb.json` are needed for convergence: with default tolerances, or with 0 V ammeters in series with the power-switch drains, the transient stops with "timestep too small" at a switching edge. A change to the circuit or stimulus can bring that back.
+
 [`body-diode/`](body-diode/testbench/tb.json): imposed drain excursions that check the junction current the monitors read from the model against a series bulk ammeter. Not a commutation simulation.
 
 [`smoke/`](smoke/testbench/tb.json): one HV and one LV MOSFET of each polarity and a `cap_cmim`, showing the models load and simulate. Its supplies are bench supplies (2.5 V for HV, 1.2 V for LV), not `VIN`, and it says nothing about the converter.

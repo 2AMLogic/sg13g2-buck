@@ -22,6 +22,7 @@ re-derive it.
 | `corners.py` | The classic five MOS process corners (`tt`/`ff`/`ss`/`fs`/`sf`) as the default corner set, plus the PVT-grid arithmetic (`Corner`, `PvtPoint`, `build_grid`, `supply_points`, `resolve_corners`) and the `sabotage()` negative control. |
 | `toolchain.py` | Toolchain pin/drift checking against `sim/toolchain.json` (PDK version, ngspice floor, Python floor). Fully generic already — no block-specific content. |
 | `gate_stress.py` | **Block layer, not core**: the SG13G2 terminal-voltage and body-diode monitors run on every MOSFET at every transient sample (see `sim/README.md`). |
+| `commutation.py` | **Block layer, not core**: both-edge dead-time, gate-overlap and cross-conduction measurements of a switch pair, asked for by a `commutation` object in `tb.json`. |
 | `testbench.py` | The `tb.json` manifest schema: netlist-fragment discipline (forbidden directives and reserved PVT parameter names the harness owns), `checks` validation, `netlist_provenance` semantics. Fully generic already. |
 | `runner.py` | `compose_deck()` — assembles one complete ngspice deck from a testbench fragment, the resolved PDK's models, and one PVT point's corner sections. `run_point()` / `run_grid()` execute it and parse measurements. |
 | `evidence.py` | `BaseExtensions` — an open, unstructured evidence-record extension slot (`extra` dict + `notes`), so a fresh block has a working evidence path before it has ratified its own schema. |
@@ -187,6 +188,8 @@ python3 -m harness.cli list
 python3 -m harness.cli run <experiment-slug> --corners mos
 python3 -m harness.cli selftest <experiment-slug>
 ```
+
+`run --timeout <seconds>` raises the per-point wall-clock limit (default 300 s).
 
 ### Which corners a run uses
 

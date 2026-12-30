@@ -217,7 +217,7 @@ model=sg13_hv_pmos
 spiceprefix=X
 }
 C {devices/lab_pin.sym} 620 510 0 0 {name=l73 lab=c1}
-C {devices/lab_pin.sym} 580 480 0 0 {name=l74 lab=pgnd}
+C {devices/lab_pin.sym} 580 480 0 0 {name=l74 lab=vcas}
 C {devices/lab_pin.sym} 620 450 0 0 {name=l75 lab=m1}
 C {devices/lab_pin.sym} 620 480 0 0 {name=l76 lab=vin}
 C {sg13g2_pr/sg13_hv_pmos.sym} 900 480 0 0 {name=UC2
@@ -229,7 +229,7 @@ model=sg13_hv_pmos
 spiceprefix=X
 }
 C {devices/lab_pin.sym} 920 510 0 0 {name=l77 lab=c2}
-C {devices/lab_pin.sym} 880 480 0 0 {name=l78 lab=pgnd}
+C {devices/lab_pin.sym} 880 480 0 0 {name=l78 lab=vcas}
 C {devices/lab_pin.sym} 920 450 0 0 {name=l79 lab=m2}
 C {devices/lab_pin.sym} 920 480 0 0 {name=l80 lab=vin}
 C {sg13g2_pr/sg13_hv_pmos.sym} 1200 480 0 0 {name=UP1
@@ -508,5 +508,6 @@ C {devices/iopin.sym} -200 120 0 0 {name=l175 lab=sw}
 C {devices/iopin.sym} -200 180 0 0 {name=l176 lab=vdd12}
 C {devices/iopin.sym} -200 240 0 0 {name=l177 lab=vdrv}
 C {devices/iopin.sym} -200 300 0 0 {name=l178 lab=vneg}
-C {devices/iopin.sym} -200 360 0 0 {name=l179 lab=hscmd}
-C {devices/iopin.sym} -200 420 0 0 {name=l180 lab=lscmd}
+C {devices/iopin.sym} -200 360 0 0 {name=l179 lab=vcas}
+C {devices/iopin.sym} -200 420 0 0 {name=l180 lab=hscmd}
+C {devices/iopin.sym} -200 480 0 0 {name=l181 lab=lscmd}
