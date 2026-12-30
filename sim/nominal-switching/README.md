@@ -2,7 +2,7 @@
 
 One open-loop point: TT, 27 C, 3.00 V delivered VIN, 12 ohm load, 2.0 MHz. It is **not** a sized design, a PVT characterization or an SOA qualification.
 
-Previous 110 µs run: [`20261230-213028-b4e1cb9`](records/20261230-213028-b4e1cb9.md). The [edge table](corners/20261230-213028-b4e1cb9/tt_27c_3.00v.edges.csv) covers that run. The extended transient is awaiting a complete record.
+The [nominal record](records/20261230-232500-0f79aad.md) and [edge table](corners/20261230-232500-0f79aad/tt_27c_3.00v.edges.csv) cover 2,276,679 samples and all 888 commutations. The [original run](records/20261230-230146-9a0bd3b.md) finished the transient but its text reader could not decode the binary waveform. The corrected reader scored that same waveform. The [earlier 110 µs record](records/20261230-213028-b4e1cb9.md) used a shorter window.
 
 ## Reproduce
 
@@ -33,16 +33,16 @@ All values are in [`testbench/make_testbench.py`](testbench/make_testbench.py), 
 | Bias rails | ideal sources with 2 ohm: PGND + 2.4 V and VIN - 2.4 V (200 pF each), VIN - 3.0 V cascode bias (20 pF), 1.2 V logic (50 pF) |
 | Windows | 175–225 µs (100 periods) and 125–225 µs (200 periods). The transient continues to 225.045 µs for the last commutation. |
 
-The bias sources are ideal and their power is not drawn from VIN. **Input power (128.3 mW) over output power (118.3 mW) is therefore not an efficiency.**
+The bias sources are ideal and draw no power from VIN. The 125.93 mW input and 118.16 mW output measurements exclude bias power, so the ratio cannot establish converter efficiency.
 
-## Previous 110 µs results
+## Nominal results through 225.045 µs
 
 | Quantity | Value |
 |---|---|
-| Settled output | 1.1915 V mean, 5.4 mVpp; load 99 mA |
-| Inductor current | 101 mA mean, 59-145 mA; 500 mA peak during start-up |
-| Settling | window halves differ by 1.45 mV; the preceding 10 us is 7 mV lower. The 0.36 mV doubling criterion of the target spec is **not** met |
-| Delivered VIN at the pins | 2.949-3.049 V in the window; 2.804-3.167 V over the whole record, **17 mV above the 3.15 V envelope** during start-up |
+| Settled output | 1.190756 V mean over 125–225 µs, 1.459 mVpp, 99.2 mA into 12 Ω |
+| Inductor current | 99.25 mA mean, 60.17–138.33 mA, 500.23 mA peak during start-up |
+| Settling | 1.190777 V over 175–225 µs. Doubling the window changes the mean by **0.021 mV**, below the 0.36 mV limit |
+| Delivered VIN at the pins | 2.952–3.046 V in the window, mean 2.99958 V. The range after the supply ramp is 2.804–3.167 V, **17 mV above the 3.15 V envelope** during start-up |
 | SW excursion | down to -2.25 V below PGND; never more than 7 mV above die VIN |
 | Gate on-drive (source-referenced) | HS up to 2.41 V, LS up to 2.43 V |
 | Hold-off before the first command | HS max 0.16 V (0.46 V under vth), LS 0.02 V |
@@ -51,10 +51,12 @@ Hold-off here relies on the idle command stimulus, the gate-source pulls and the
 
 ### Commutation
 
+The 444 edges in each direction include 200 per direction in the final window. For a short command pulse the integration extends to the start of the following edge window. The incoming drive must reach 90% of the remaining on-state peak within that pulse. All edges had both gate crossings and settled drives.
+
 | Edge | realized dead time, settled / all (ns) | worst charge, all edges (nC) | gate overlap | proposed 0 overlap and ≤0.25 nC |
 |---|---|---:|---:|---|
-| HS off, LS on | 2.54-2.55 / 0.59-2.63 | under 0.000001 | 0 ps | meets |
-| LS off, HS on | 3.99 / 3.97-4.00 | 0.018 | 0 ps | meets |
+| HS off, LS on | 2.55 / 0.59–2.63 | under 0.000001 | 0 ps | meets |
+| LS off, HS on | 3.99 / 3.97–4.00 | 0.01822 | 0 ps | meets |
 
 Counting `VGD` as well as `VGS` shows up to 1.8 ns where both channels can conduct, from the reverse-conducting switch. The criterion as written uses `VGS`; the charge integral is the independent check.
 
@@ -74,7 +76,7 @@ Worth attention before sizing:
 
 ### Diode conduction and what to distrust
 
-The LS drain junction shows 427 forward pulses: peak 5.2 mA, up to 4.6 ns and 6.6 pC each. The HS junctions have none. These are small because **the model's channel, not its junction, carries the dead-time current**: a DC check of this geometry at gate 0 gives 7 mA of junction current against 1.5 A of channel current at -2.2 V drain (0.34 mA against 0.10 A at -0.8 V). Real silicon may clamp SW much closer to PGND. Treat the -2.25 V excursion and the diode figures as properties of the compact model, not as predictions.
+The LS drain junction shows 887 forward pulses: peak 5.219 mA, up to 4.618 ns and 6.622 pC each. The HS junctions have none. These are small because **the model's channel, not its junction, carries the dead-time current**: a DC check of this geometry at gate 0 gives 7 mA of junction current against 1.5 A of channel current at -2.2 V drain (0.34 mA against 0.10 A at -0.8 V). Real silicon may clamp SW much closer to PGND. Treat the -2.25 V excursion and the diode figures as properties of the compact model, not as predictions.
 
 Displacement current is the remainder of the SW node balance for both switches together, not a per-switch measurement.
 
