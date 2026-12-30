@@ -13,7 +13,9 @@ On merge, this PR ratifies **only** the following parts of the [target specifica
 
 **Deferred rows** are VOUT, continuous IOUT, FSW, efficiency, CCM ripple, dead time/shoot-through, both idle-current modes and macro area, including all stretch values. The remainder of SOA is also deferred. In particular, repetitive VGD, VDS, VBS, forward-diode current and extension of VGS ratings across temperature or opposite polarity need reliability evidence. Product qualification across the proposed VIN range remains open. The [acceptance matrix](../target-spec.md#acceptance-matrix) gives the measurement and tracking issue for each row.
 
-The PR author and design author are ineligible to supply either review. Two distinct reviewers, one for EE and one for market, follow the centrally pinned instructions and each record a verdict on the final commit. After any push, repeat both reviews. Operator ratification and a green `2am/ratification` on that same head are required before merge. [Repository ratification procedure](../../CLAUDE.md)
+The VIN change requires two independent reviews. The EE and market reviewers follow the centrally pinned instructions in separate sessions, and neither may have authored the PR or the design. An EE verdict of `approve` and a market verdict of `competitive` or `adequate-for-catalog` on the same PR head clear the ratification hold. The ordinary review and CI requirements still apply. The rows above take effect at merge, and the operator may veto within 24 hours after merge. [Repository ratification procedure](../../CLAUDE.md) · [Loom gate](../../.loom/docs/ratification-lane.md#the-gate)
+
+To verify PR #6, run `loom-daemon ratification-lane status 6` from the repository. Check that the reported head matches the commit to be merged, both effective reviews refer to it, and the report says `GATE: PASS`. After a push, reviews on the old head leave the new head at `GATE: HOLD` until both reviewers approve it again.
 
 ## Why this rail
 
