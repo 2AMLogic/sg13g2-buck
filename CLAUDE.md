@@ -25,9 +25,12 @@ designed and verified by AI agents — an **analog** block.
   whose classification is unclear gets both. The reviewers must be distinct,
   and neither may have authored the PR or the design. They follow
   centrally pinned instructions and record their reviews against that head.
-  Once the operator ratifies and `2am/ratification` turns green, merge that
-  head. If you push again, repeat the reviews that apply on the new head
-  before the operator ratifies it. Keep reviewer files out of this repo.
+  Once every review that applies approves the current head, merge it. The
+  operator does not sign off first (operator ruling of 2026-12-25;
+  `2AMLogic/loom#16708`) and can veto for 24 hours after the merge. Do not
+  wait for `2am/ratification`: nothing posts it here. If you push again,
+  repeat the reviews that apply on the new head. Keep reviewer files out of
+  this repo.
 
 - **Never copy a 5 V buck stage onto 3.3 V high-voltage FETs.** IHP SG13G2 has no 5 V MOSFET: `sg13_hv_nmos` and `sg13_hv_pmos` carry a 3.3 V maximum gate-to-source rating at 27 °C, and `sg13_lv_nmos` / `sg13_lv_pmos` carry 1.65 V at 125 °C. Every switching simulation — startup, CCM, PFM, load step, short-circuit current limit, and inductive `SW` undershoot/overshoot — must check instantaneous `VGS`, `VGD`, `VDS`, and body-diode forward bias on every transistor.
 
