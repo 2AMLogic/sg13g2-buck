@@ -1,3 +1,3 @@
-# spec
+# Specification and decision records
 
-Ratified specification and decision records. Empty until issue #1 closes.
+The [target specification](target-spec.md) defines the input, test conditions and acceptance criteria. [DR-0001](decision-records/DR-0001-target-spec.md) records the scope of partial ratification and links the evidence for deferred rows.

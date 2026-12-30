@@ -5,7 +5,7 @@ designed by AI agents driving
 [klayout-tools](https://github.com/2AMLogic/klayout-tools) and the open-source
 flow — xschem + ngspice, with layout, DRC, and LVS through klayout-tools.
 
-It steps a 2.7 V–3.3 V on-chip high-voltage supply down to a regulated 1.2 V low-voltage core rail using integrated high-side and low-side CMOS power switches, dead-time gate drive, and PWM/PFM feedback control with an off-chip inductor and output capacitor.
+It targets a regulated 1.2 V core rail from a nominal 3.0 V input using integrated high-side and low-side CMOS power switches, dead-time gate drive, and PWM/PFM feedback control with an off-chip inductor and output capacitor.
 
 ## Status
 
@@ -30,14 +30,13 @@ Design stage: spec
      — describing what this repo has produced and recorded evidence for, never
      what it is aiming at. One token; not a range, not a hedge, not prose. -->
 
-**Just opened, specification phase.** Nothing is designed yet, nothing has been
-taped out, and nothing has been measured.
+**Just opened, specification phase.** The converter is awaiting schematic design, simulation and layout.
 
-**What does not exist yet:** no schematic, no testbench, no simulation, no layout. `sim/harness/` is generic code that has not run this PDK's models yet (issue #2).
+The [terminal-voltage fixture](sim/vin-envelope/terminal-stimulus.cir) checks the input-tolerance arithmetic and terminal signs with imposed waveforms. The first SG13G2 device simulation is tracked in [issue #2](https://github.com/2AMLogic/sg13g2-buck/issues/2).
 
-**Not being built yet, and what it waits on:**
+**Upcoming design work**
 
-- **Upper input voltage and gate-drive swing.** The sibling blocks ([`gf180-buck`](https://github.com/2AMLogic/gf180-buck) and [`sky130-buck`](https://github.com/2AMLogic/sky130-buck)) use 5 V power FETs across 3.0–5.5 V, whereas IHP SG13G2 stops at 3.3 V gate-to-source on `sg13_hv_nmos` / `sg13_hv_pmos` (3.3 V + 10 % = 3.63 V already exceeds the 3.3 V gate rating). Issue #1 settles the rated `VIN` ceiling and clamped gate-drive topology.
+- **Input and gate drive.** [DR-0001](spec/decision-records/DR-0001-target-spec.md) proposes a 2.70–3.15 V delivered input and source-referenced HV gate drive. Qualification across temperature and during switch-node ringing requires additional device limits.
 - **Reference and error amplifier.** Feedback and comparators reuse [`sg13g2-bandgap`](https://github.com/2AMLogic/sg13g2-bandgap), [`sg13g2-opamp`](https://github.com/2AMLogic/sg13g2-opamp), and [`sg13g2-comparator`](https://github.com/2AMLogic/sg13g2-comparator) once loop compensation is sized.
 - **Power-stage layout and electromigration signoff.** Waits for a switching power stage that passes transient terminal-stress and shoot-through checks.
 
@@ -52,18 +51,20 @@ result. Where the agents hit friction with the open-source tooling — most ofte
 filed as a public issue against the tool itself, so the fix benefits everyone
 using IHP SG13G2, not just this repo.
 
-## Target specification (DRAFT — engineering to ratify, see issue #1)
+## Target specification
+
+The [target specification](spec/target-spec.md) defines test conditions and lists the evidence needed for each row. [DR-0001](spec/decision-records/DR-0001-target-spec.md) identifies the VIN and VGS provisions proposed for partial ratification. The other targets below remain candidates.
 
 | Parameter | Target | Stretch |
 |---|---|---|
-| Input supply (`VIN`) | OPEN. Draft bracket 2.7 V – 3.3 V (−40 °C to 125 °C); `3.3 V + 10 %` exceeds `sg13_hv` 3.3 V `VGS` limit unless gate swing is clamped | — |
+| Input supply (`VIN`) | 2.70–3.15 V delivered, including tolerance and ripple. Qualification target −40 °C to 125 °C | — |
 | Regulated output (`VOUT`) | 1.20 V ± 3 % across line, load and temperature (divider-adjustable 0.9 V – 1.8 V) | ± 2 % with trimmed reference |
 | Continuous load current (`IOUT`) | 0 – 250 mA (PFM pulse-skipping at light load, voltage-mode PWM in CCM) | 500 mA |
 | Switching frequency (`FSW`) | 2.0 MHz ± 15 % over PVT with one-time room-temperature trim | 4.0 MHz ± 15 % |
 | Peak conversion efficiency | OPEN. Sibling target ≥ 86 % at 100 mA including bond-wire and extracted power-metal loss (re-derive at 3.0 V → 1.2 V) | ≥ 90 % |
 | CCM output ripple (`VRIP`) | ≤ 20 mVpp at 1.2 V with external L/C filter across rated corners | ≤ 15 mVpp |
 | Dead time and shoot-through | Zero gate overlap across PVT; direct shoot-through charge ≤ 0.25 nC per switching edge | — |
-| Device terminal SOA | `|VGS| ≤ 3.3 V` (`sg13_hv`, L ≥ 0.6 µm NMOS / 0.5 µm PMOS) and `|VGS| ≤ 1.65 V` (`sg13_lv`) at every transient instant including SW ringing | — |
+| Device terminal SOA | Normal-polarity VGS magnitude ≤3.3 V for HV at 27 °C (L ≥0.6 µm NMOS / 0.5 µm PMOS), ≤1.65 V for LV at 125 °C. Repetitive switching and junction limits open | — |
 | Quiescent / shutdown current | OPEN. Sibling values ≤ 60 µA no-load PFM, ≤ 1 µA shutdown at 27 °C | ≤ 25 µA PFM |
 | Macro area (incl. power switches) | OPEN. Sibling target ≤ 0.65 mm²; re-derive from `TopMetal2` EM limits and `RON` budget | ≤ 0.40 mm² |
 
