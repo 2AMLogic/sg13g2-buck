@@ -63,8 +63,7 @@ offending value:
     nominal_supply_v   finite number > 0
     supply_tolerance   finite number with 0 <= tol < 1 (fraction, 0.1 = +/-10%)
     temperatures_c     non-empty array of finite numbers
-    required_supplies_v optional non-empty array of positive finite voltages
-                        for coverage reporting (independent of the run axis)
+    required_supplies_v optional assertion of the converter supply grid
     measure            a JSON object mapping measurement names to ngspice
                        expressions; required and non-empty (a pair array or
                        any other non-object is refused rather than
@@ -607,6 +606,8 @@ def _pvt_axes(manifest: dict, path: Path) -> tuple[float, float, tuple[float, ..
 
 
 def _required_supplies(manifest: dict, path: Path) -> tuple[float, ...]:
+    from .corners import CONVERTER_SUPPLIES_V
+
     if "required_supplies_v" not in manifest:
         return ()
     values = manifest["required_supplies_v"]
@@ -614,8 +615,8 @@ def _required_supplies(manifest: dict, path: Path) -> tuple[float, ...]:
         raise ValueError(f"{path}: 'required_supplies_v' must be a non-empty JSON array")
     supplies = tuple(_finite_number(v, f"'required_supplies_v'[{i}]", path)
                      for i, v in enumerate(values))
-    if any(v <= 0 for v in supplies):
-        raise ValueError(f"{path}: 'required_supplies_v' values must be positive")
+    if tuple(sorted(supplies)) != CONVERTER_SUPPLIES_V:
+        raise ValueError(f"{path}: 'required_supplies_v' must list 2.70, 3.00 and 3.15 V once each")
     return supplies
 
 

@@ -54,7 +54,7 @@ from collections import defaultdict
 from pathlib import Path
 
 from . import HARNESS_VERSION, UPSTREAM_PATTERN, commutation
-from .corners import DEFAULT_SUPPLY_TOLERANCE, DEFAULT_TEMPERATURES_C
+from .corners import CONVERTER_SUPPLIES_V, DEFAULT_SUPPLY_TOLERANCE, DEFAULT_TEMPERATURES_C
 from .evidence import BaseExtensions
 from .pdk import Pdk
 from .runner import PointResult
@@ -616,7 +616,7 @@ def matrix_conformance(tb: Testbench, points) -> dict:
 
     required_temps = {round(t, 6) for t in DEFAULT_TEMPERATURES_C}
     nominal = tb.nominal_supply_v
-    required_supplies = {round(v, 6) for v in (tb.required_supplies_v or (
+    required_supplies = {round(v, 6) for v in (CONVERTER_SUPPLIES_V if tb.commutation else (
         nominal * (1.0 - DEFAULT_SUPPLY_TOLERANCE),
         nominal,
         nominal * (1.0 + DEFAULT_SUPPLY_TOLERANCE),

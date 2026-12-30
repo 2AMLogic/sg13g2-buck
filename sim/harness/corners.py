@@ -45,6 +45,8 @@ from dataclasses import dataclass, field
 DEFAULT_TEMPERATURES_C: tuple[float, ...] = (-40.0, 27.0, 125.0)
 DEFAULT_SUPPLY_TOLERANCE: float = 0.10  # +/-10 %
 DEFAULT_NOMINAL_SUPPLY_V: float = 3.0   # draft nominal supply (README target table)
+# Delivered VIN at the package pins (spec/target-spec.md, DR-0001).
+CONVERTER_SUPPLIES_V = (2.70, 3.00, 3.15)
 
 #: Device families in the order their ``.lib`` sections are included in the
 #: generated deck (see runner.compose_deck). "mos" is what the corners sweep;

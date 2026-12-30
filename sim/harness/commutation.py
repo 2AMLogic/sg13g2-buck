@@ -309,6 +309,8 @@ def analyze(spec: Mapping, devices, time: Sequence[float],
 
     before, after = float(spec["window_before_s"]), float(spec["window_after_s"])
     settled_from = float(spec["settled_from_s"])
+    falls = {side: [t for t, rising, s in events if not rising and s == side]
+             for side in command}
     edges = []
     opposite = {"hs": "ls", "ls": "hs"}
     for fall, rise in _command_edges(events):
@@ -326,7 +328,15 @@ def analyze(spec: Mapping, devices, time: Sequence[float],
 
         start = min(off, on) - before
         stop = max(off, on) + after
-        reference = on + 2 * after
+        # Never take an on-drive reference from the next off state. For a
+        # short pulse, cover the entire gap up to the next edge's pre-window.
+        next_falls = falls[into]
+        pos = bisect.bisect_right(next_falls, on)
+        if pos < len(next_falls) and next_falls[pos] <= on + 2 * after:
+            stop = max(stop, next_falls[pos] - before)
+            reference = next_falls[pos]
+        else:
+            reference = on + 2 * after
         edge.update(start_s=start, stop_s=stop)
         if start < time[0] or max(stop, reference) > time[-1]:
             edge["status"] = "truncated_window"
@@ -347,8 +357,10 @@ def analyze(spec: Mapping, devices, time: Sequence[float],
         ))
         if edge["dead_time_s"] is None:
             edge["status"] = "missing_gate_crossing"
-        elif (win_margins[out][-1] <= 0 < win_margins[into][-1]
-              and _interp(time, drive[into], stop) >= 0.9 * _interp(time, drive[into], reference)):
+        elif (stop < reference and win_margins[out][-1] <= 0 < win_margins[into][-1]
+              and _interp(time, drive[into], stop) >= 0.9 * max(
+                  _interp(time, drive[into], reference),
+                  *drive[into][hi:bisect.bisect_left(time, reference)], 0.0)):
             edge.update(status="complete", gates_settled=True)
         else:
             edge["status"] = "gates_not_settled"

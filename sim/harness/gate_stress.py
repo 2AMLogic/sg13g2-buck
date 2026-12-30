@@ -410,5 +410,10 @@ def plan(circuit: str, analyses: Sequence[str], options: Sequence[str], wave_nam
     # voltages and branch currents the measurements use.
     save = ("save all", *(f"save {' '.join(d.junction_vectors())}" for d in found),
             *(f"save {v}" for v in extra if v.startswith("@")))
-    return Plan(found, nodes, ("setplot tran1", f"wrdata {wave_name} {vectors}"), stop,
+    # A switching run exports hundreds of millions of values. Keep the solver's
+    # doubles and a single time scale instead of formatting each pair as text.
+    export = ("setplot tran1", f"wrdata {wave_name} {vectors}")
+    if extra:
+        export = ("setplot tran1", "set filetype=binary", f"write {wave_name} {vectors}")
+    return Plan(found, nodes, export, stop,
                 save_lines=save, probes=extra)
