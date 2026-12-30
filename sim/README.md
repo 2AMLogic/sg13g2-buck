@@ -21,7 +21,7 @@ Every SG13G2 MOSFET in a testbench is found from its netlist and monitored at ev
 
 ## Experiments
 
-[`nominal-switching/`](nominal-switching/testbench/tb.json): the switch stage and drivers of [`design/`](../design/) in a package, filter and load fixture at 3.00 V, 100 mA, 2.0 MHz, TT, 27 C. Open loop, from power-up to a settled window at 90-110 us, with every MOSFET monitored and both commutations measured ([`harness/commutation.py`](harness/commutation.py)). Records are under [`nominal-switching/records/`](nominal-switching/records/). Reproduce from `sim/` (about 15 min on one core, ~1 GB of memory, a few GB of scratch waveform that is not committed):
+[`nominal-switching/`](nominal-switching/testbench/tb.json): the switch stage and drivers of [`design/`](../design/) in a package, filter and load fixture at 3.00 V, 100 mA, 2.0 MHz, TT, 27 C. Open loop, from power-up to a settled window at 90-110 us, with every MOSFET monitored and both commutations measured ([`harness/commutation.py`](harness/commutation.py)). Records are under [`nominal-switching/records/`](nominal-switching/records/). Reproduce from `sim/` (about 13 min on one core, 5 GB of memory and 5 GB of scratch waveform that is not committed):
 
 ```
 python3 nominal-switching/testbench/make_testbench.py   # only after editing design/ or the stimulus

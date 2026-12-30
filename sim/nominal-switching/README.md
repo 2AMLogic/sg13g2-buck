@@ -53,14 +53,14 @@ Hold-off here relies on the idle command stimulus, the gate-source pulls and the
 
 | Edge | realized dead time, settled / all (ns) | worst charge, all edges (nC) | gate overlap | proposed 0 overlap and ≤0.25 nC |
 |---|---|---:|---:|---|
-| HS off, LS on | 2.54-2.55 / 0.59-2.63 | 0.00000065 | 0 ps | meets |
+| HS off, LS on | 2.54-2.55 / 0.59-2.63 | under 0.000001 | 0 ps | meets |
 | LS off, HS on | 3.99 / 3.97-4.00 | 0.018 | 0 ps | meets |
 
 Counting `VGD` as well as `VGS` shows up to 1.8 ns where both channels can conduct, from the reverse-conducting switch. The criterion as written uses `VGS`; the charge integral is the independent check.
 
 ### Stress monitors
 
-All 40 MOSFETs in the netlist are monitored from t = 0: 2 power switches, 8 LV inverter devices, 14 level-shifter devices on the high side, 4 on the low side, and 8 driver devices on each side.
+All 40 MOSFETs in the netlist are monitored from t = 0: 2 power switches, 8 LV inverter devices, 10 level-shifter devices on the high side, 4 on the low side, and 8 driver devices on each side.
 
 - **0 violations** of the `|VGS|` screens.
 - **3 source-supported `VGS` passes**: `xuc1`, `xuc2`, `xh1n`.
