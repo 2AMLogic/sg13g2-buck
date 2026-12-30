@@ -32,7 +32,7 @@ Design stage: spec
 
 **Just opened, specification phase.** The converter is awaiting schematic design, simulation and layout.
 
-The [SG13G2 model smoke bench](sim/README.md#experiments) ran the HV/LV MOS and MiM models through the simulation harness and checked gate-to-source stress. The [terminal-voltage fixture](sim/vin-envelope/terminal-stimulus.cir) checks input-tolerance arithmetic and terminal signs with imposed waveforms.
+The [SG13G2 model smoke and body-diode benches](sim/README.md#experiments) exercise the device models and terminal-stress monitors. The [terminal-voltage fixture](sim/vin-envelope/terminal-stimulus.cir) checks input-tolerance arithmetic and terminal signs with imposed waveforms.
 
 **Upcoming design work**
 

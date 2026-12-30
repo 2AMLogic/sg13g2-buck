@@ -1,0 +1,27 @@
+{
+  "name": "smoke",
+  "netlist": "smoke.spice",
+  "description": "SG13G2 HV and LV MOSFETs of both polarities and cap_cmim. Not the buck converter.",
+  "claim": "The SG13G2 HV/LV MOS and MiM models load and simulate through sim/harness, with no device exceeding its |VGS| magnitude screen at any sampled instant; not an SOA qualification. Bench supplies only; says nothing about VIN or the converter.",
+  "nominal_supply_v": 2.5,
+  "supply_tolerance": 0.1,
+  "temperatures_c": [-40, 27, 125],
+  "analyses": [
+    "tran 1n 400n 0 1n",
+    "meas tran tcap trig v(cin) val=0.5 rise=1 targ v(cn) val=0.5 rise=1"
+  ],
+  "measure": {
+    "hvn_ion_ua": "vecmax(i(vimhn)) * 1e6",
+    "hvp_ion_ua": "vecmax(i(vimhp)) * 1e6",
+    "lvn_ion_ua": "vecmax(i(vimln)) * 1e6",
+    "lvp_ion_ua": "vecmax(i(vimlp)) * 1e6",
+    "cmim_t50_ns": "tcap * 1e9"
+  },
+  "checks": {
+    "hvn_ion_ua": {"min": 1},
+    "hvp_ion_ua": {"min": 1},
+    "lvn_ion_ua": {"min": 1},
+    "lvp_ion_ua": {"min": 1},
+    "cmim_t50_ns": {"min": 20, "max": 500, "description": "loose sanity bound on R*C*ln2"}
+  }
+}

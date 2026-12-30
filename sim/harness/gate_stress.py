@@ -1,9 +1,28 @@
-"""Gate-to-source stress check on every SG13G2 MOS device, at every sample.
+"""Terminal-voltage and body-diode monitors on every SG13G2 MOS device.
 
 BLOCK-SPECIFIC LAYER on the generic core. The waveform export follows the
-approach of 2AMLogic/sg13g2-charge-pump's ``waveform.py``; the checker here
-is deliberately narrower: |V(G) - V(S)| only. VGD, VDS and body-diode bias,
-which every *switching* bench must also check, are NOT covered yet.
+approach of 2AMLogic/sg13g2-charge-pump's ``waveform.py``. The rules and what
+they do not cover are recorded in ``spec/device-limits.md``.
+
+At every accepted transient timestep, for every device:
+
+- signed ``VGS``, ``VGD``, ``VDS``, ``VBS`` and drain-to-body ``VDB``
+  (``VXY = V(X) - V(Y)``, netlist terminal names);
+- the drain-body and source-body junction currents (positive = forward), with
+  the forward-bias time, pulse count, charge and repetition rate.
+
+Only ``VGS`` has a published rule (:data:`RULES`). Its status per device is
+``pass`` (within the limit, normal polarity, at the rated temperature and gate
+length), ``violation``, or ``unqualified``. Every other quantity is measured
+and reported ``unqualified``: IHP publishes no rating, so it is never a pass.
+A magnitude above the ``VGS`` limit is a violation in either polarity and at
+any temperature or length (a rejection screen).
+
+Junction currents are PSP103's ``ijs`` / ``ijd``. The model swaps its internal
+drain and source when the type-normalised VDS is negative, so the pair is
+mapped back to netlist terminals sample by sample. They are quasi-static diode
+currents: no displacement charge, minority-carrier storage or substrate
+injection is modelled.
 
 A testbench whose circuit instantiates an SG13G2 MOSFET is checked
 automatically -- there is no per-testbench device list that could leave one
@@ -34,14 +53,38 @@ from pathlib import Path
 
 from .testbench import _logical_lines, directive_kind
 
-#: Maximum |VGS| in volts per device model (README, "Device terminal SOA").
-#: Equality is within rating.
-LIMITS_V: dict[str, float] = {
-    "sg13_hv_nmos": 3.3,
-    "sg13_hv_pmos": 3.3,
-    "sg13_lv_nmos": 1.65,
-    "sg13_lv_pmos": 1.65,
+
+@dataclass(frozen=True)
+class Rule:
+    """A published ``VGS`` rule and the conditions it is stated at."""
+
+    rule_id: str
+    limit_v: float
+    temp_c: float
+    min_l_m: float | None  # None: the source states no gate-length condition
+
+
+#: IHP SG13G2 process specification Rev. 1.2, section headings 2.1, 2.2, 2.4, 2.5.
+RULES: dict[str, Rule] = {
+    "sg13_hv_nmos": Rule("IHP-PS1.2-2.4-VGS", 3.3, 27.0, 0.6e-6),
+    "sg13_hv_pmos": Rule("IHP-PS1.2-2.5-VGS", 3.3, 27.0, 0.5e-6),
+    "sg13_lv_nmos": Rule("IHP-PS1.2-2.1-VGS", 1.65, 125.0, None),
+    "sg13_lv_pmos": Rule("IHP-PS1.2-2.2-VGS", 1.65, 125.0, None),
 }
+
+#: |VGS| magnitude screen in volts per device model. Equality is within rating.
+LIMITS_V: dict[str, float] = {model: rule.limit_v for model, rule in RULES.items()}
+
+#: Signed voltages reported per device, as (positive, negative) terminals.
+QUANTITIES = {"VGS": ("g", "s"), "VGD": ("g", "d"), "VDS": ("d", "s"),
+              "VBS": ("b", "s"), "VDB": ("d", "b")}
+
+#: Opposite-polarity VGS smaller than this is solver noise, not an excursion.
+NOISE_V = 1e-3
+
+#: A junction counts as forward-biased above this. A reporting threshold for
+#: pulse width and count, NOT a limit: peaks and total charge ignore it.
+FORWARD_V = 0.3
 
 GROUND = ("0", "gnd")
 
@@ -62,12 +105,31 @@ class StressError(ValueError):
 class Device:
     name: str
     model: str
+    drain: str
     gate: str
     source: str
+    bulk: str
+    #: Total gate width, gate length and multiplier; None when the card does
+    #: not give a plain number (the geometry condition is then unverified).
+    w_m: float | None = None
+    l_m: float | None = None
+    mult: float | None = 1.0
+    #: A ``trise`` on the card moves the device off the point's temperature.
+    trise: bool = False
 
     @property
     def limit_v(self) -> float:
         return LIMITS_V[self.model]
+
+    def junction_vectors(self) -> tuple[str, str]:
+        """ngspice names of PSP's (ijs, ijd) for this wrapper instance."""
+        base = f"@n.{self.name}.n{self.model}"
+        return f"{base}[ijs]", f"{base}[ijd]"
+
+
+def _number(text: str) -> float | None:
+    match = _NUMBER.fullmatch(text.strip("'{}").lower())
+    return float(match[1]) * _SCALE[match[2]] if match else None
 
 
 def devices(circuit: str) -> list[Device]:
@@ -86,22 +148,27 @@ def devices(circuit: str) -> list[Device]:
         if not any(_MOS_TOKEN.fullmatch(t) for t in tokens):
             continue
         if (depth or not tokens[0].startswith("x") or len(tokens) < 6
-                or tokens[5] not in LIMITS_V):
+                or tokens[5] not in RULES):
             raise StressError(
                 f"cannot check MOS card {card!r}: only a top-level "
-                f"'X<name> d g s b <model>' with model in {', '.join(LIMITS_V)} is supported")
-        gate, source = tokens[2], tokens[3]
-        if not (_NODE.fullmatch(gate) and _NODE.fullmatch(source)):
-            raise StressError(f"cannot save the gate/source nodes of {card!r}")
-        found.append(Device(tokens[0], tokens[5], gate, source))
+                f"'X<name> d g s b <model>' with model in {', '.join(RULES)} is supported")
+        nodes = tokens[1:5]
+        if not all(_NODE.fullmatch(n) for n in nodes):
+            raise StressError(f"cannot save the terminal nodes of {card!r}")
+        params = dict(re.findall(r"(\w+)\s*=\s*('[^']*'|\{[^}]*\}|\S+)",
+                                 " ".join(tokens[6:])))
+        found.append(Device(
+            tokens[0], tokens[5], *nodes,
+            w_m=_number(params.get("w", "")), l_m=_number(params.get("l", "")),
+            mult=_number(params.get("m", "1")), trise="trise" in params))
     return found
 
 
 def _time(text: str) -> float:
-    match = _NUMBER.fullmatch(text.lower())
-    if not match:
+    value = _number(text)
+    if value is None:
         raise StressError(f"cannot read {text!r} as a time")
-    return float(match[1]) * _SCALE[match[2]]
+    return value
 
 
 def stop_time(analyses: Sequence[str], options: Sequence[str] = (), circuit: str = "") -> float:
@@ -124,33 +191,127 @@ def stop_time(analyses: Sequence[str], options: Sequence[str] = (), circuit: str
     return _time(args[1])
 
 
+def _extremes(time: Sequence[float], values: Sequence[float]) -> dict:
+    low = min(range(len(values)), key=values.__getitem__)
+    high = max(range(len(values)), key=values.__getitem__)
+    return {"min_v": values[low], "min_time_s": time[low],
+            "max_v": values[high], "max_time_s": time[high]}
+
+
+def _judge_vgs(device: Device, values: Sequence[float], temp_c: float | None) -> dict:
+    """Status of the one quantity that has a published rule."""
+    rule = RULES[device.model]
+    sign = 1 if "nmos" in device.model else -1
+    result = {"rule": rule.rule_id, "limit_v": rule.limit_v}
+    if max(map(abs, values)) > rule.limit_v:
+        return {**result, "status": "violation"}
+    reasons = []
+    if max(-sign * v for v in values) > NOISE_V:
+        reasons.append("opposite-polarity VGS has no rating")
+    if temp_c is None or device.trise or abs(temp_c - rule.temp_c) > 1e-6:
+        reasons.append(f"rated at {rule.temp_c:g} C only")
+    if rule.min_l_m is not None:
+        if device.l_m is None:
+            reasons.append("gate length not readable from the netlist")
+        elif device.l_m < rule.min_l_m * (1 - 1e-9):
+            reasons.append(f"rated for L >= {rule.min_l_m * 1e6:g} um only")
+    if reasons:
+        return {**result, "status": "unqualified", "reason": "; ".join(reasons)}
+    return {**result, "status": "pass"}
+
+
+def _junction(time: Sequence[float], bias: Sequence[float], current: Sequence[float]) -> dict:
+    """Forward conduction of one junction; ``bias`` is anode minus cathode."""
+    peak = max(range(len(current)), key=current.__getitem__)
+    forward = [max(i, 0.0) for i in current]
+    steps = [(forward[k] + forward[k + 1]) / 2 * (time[k + 1] - time[k])
+             for k in range(len(time) - 1)]
+    pulses: list[dict] = []
+    start = None
+    for k, volts in enumerate([*bias, -math.inf]):
+        if volts > FORWARD_V and start is None:
+            start = k
+        elif volts <= FORWARD_V and start is not None:
+            # Edges are resolved to the neighbouring samples (upper bound).
+            first, last = max(start - 1, 0), min(k, len(time) - 1)
+            pulses.append({"start_s": time[first], "width_s": time[last] - time[first],
+                           "charge_c": sum(steps[first:last])})
+            start = None
+    span = pulses[-1]["start_s"] - pulses[0]["start_s"] if len(pulses) > 1 else 0.0
+    return {
+        "status": "unqualified",
+        "peak_forward_v": max(bias),
+        "peak_a": max(current[peak], 0.0), "peak_time_s": time[peak],
+        "charge_c": sum(steps),
+        "pulses": len(pulses),
+        "max_width_s": max((p["width_s"] for p in pulses), default=0.0),
+        "forward_time_s": sum(p["width_s"] for p in pulses),
+        "max_pulse_charge_c": max((p["charge_c"] for p in pulses), default=0.0),
+        "repetition_hz": (len(pulses) - 1) / span if span else None,
+    }
+
+
 def check(found: Sequence[Device], time: Sequence[float],
-          voltages: Mapping[str, Sequence[float]]) -> list[dict]:
-    """Peak |V(G) - V(S)| of each device over every sample. ``voltages`` holds
-    one series per non-ground node, aligned with ``time``."""
+          voltages: Mapping[str, Sequence[float]],
+          currents: Mapping[str, Sequence[float]] | None = None,
+          temp_c: float | None = None) -> list[dict]:
+    """Every monitor on every sample. ``voltages`` holds one series per
+    non-ground node and ``currents`` one per :meth:`Device.junction_vectors`
+    name, aligned with ``time``. Without ``currents`` the junctions are
+    reported as not measured; without ``temp_c`` no temperature condition is
+    met."""
     if not time:
         raise StressError("no samples")
+
+    def series(device, source, name, what):
+        values = source.get(name)
+        if values is None or len(values) != len(time):
+            raise StressError(f"{device.name}: no complete waveform for {what} {name!r}")
+        if not all(map(math.isfinite, values)):
+            raise StressError(f"{device.name}: nonfinite {what} {name!r}")
+        return values
+
     results = []
     for device in found:
-        series = []
-        for node in (device.gate, device.source):
-            values = [0.0] * len(time) if node in GROUND else voltages.get(node)
-            if values is None or len(values) != len(time):
-                raise StressError(f"{device.name}: no complete waveform for node {node!r}")
-            series.append(values)
-        magnitudes = [abs(g - s) for g, s in zip(*series)]
-        if not all(math.isfinite(m) for m in magnitudes):
-            raise StressError(f"{device.name}: nonfinite gate or source voltage")
+        v = {}
+        for key, node in zip("dgsb", (device.drain, device.gate, device.source, device.bulk)):
+            v[key] = [0.0] * len(time) if node in GROUND else series(device, voltages, node, "node")
+        signed = {name: [a - b for a, b in zip(v[p], v[n])]
+                  for name, (p, n) in QUANTITIES.items()}
+        quantities = {name: {**_extremes(time, values), "status": "unqualified"}
+                      for name, values in signed.items()}
+        quantities["VGS"].update(_judge_vgs(device, signed["VGS"], temp_c))
+        magnitudes = [abs(x) for x in signed["VGS"]]
         index = max(range(len(magnitudes)), key=magnitudes.__getitem__)
-        results.append({
-            "device": device.name, "model": device.model, "limit_v": device.limit_v,
-            "peak_v": magnitudes[index], "time_s": time[index],
-            "violation": magnitudes[index] > device.limit_v,
-        })
+        violation = quantities["VGS"]["status"] == "violation"
+        result = {
+            "device": device.name, "model": device.model,
+            "w_m": device.w_m, "l_m": device.l_m, "mult": device.mult, "temp_c": temp_c,
+            "limit_v": device.limit_v, "peak_v": magnitudes[index], "time_s": time[index],
+            "violation": violation,
+            "rule": RULES[device.model].rule_id,
+            "quantities": quantities,
+        }
+        if currents is not None:
+            ijs, ijd = (series(device, currents, n, "junction current")
+                        for n in device.junction_vectors())
+            sign = 1 if "nmos" in device.model else -1
+            swapped = [sign * x < 0 for x in signed["VDS"]]  # model's D/S are exchanged
+            drain = [s if swap else d for s, d, swap in zip(ijs, ijd, swapped)]
+            source = [d if swap else s for s, d, swap in zip(ijs, ijd, swapped)]
+            result["junctions"] = {
+                "drain": _junction(time, [-sign * x for x in signed["VDB"]], drain),
+                "source": _junction(time, [sign * x for x in signed["VBS"]], source),
+            }
+            width = device.w_m * device.mult if device.w_m and device.mult else None
+            for junction in result["junctions"].values():
+                junction["peak_a_per_um_width"] = (
+                    junction["peak_a"] / (width * 1e6) if width else None)
+        results.append(result)
     return results
 
 
-def read_wave(path: Path, nodes: Sequence[str]) -> tuple[list[float], dict[str, list[float]]]:
+def read_wave(path: Path, names: Sequence[str]) -> tuple[list[float], dict[str, list[float]]]:
     """Parse ``wrdata <file> time v(n1) ...``: a (scale, value) column pair
     per vector, every scale equal to the time value."""
     try:
@@ -158,11 +319,11 @@ def read_wave(path: Path, nodes: Sequence[str]) -> tuple[list[float], dict[str, 
                 for line in path.read_text().splitlines() if line.strip()]
     except (OSError, ValueError) as exc:
         raise StressError(f"cannot read waveform {path.name}: {exc}") from exc
-    width = 2 * (len(nodes) + 1)
+    width = 2 * (len(names) + 1)
     if not rows or any(len(r) != width or len({r[1], *r[0::2]}) != 1 for r in rows):
         raise StressError(f"waveform {path.name} is empty or malformed")
     return ([r[1] for r in rows],
-            {node: [r[2 * i + 3] for r in rows] for i, node in enumerate(nodes)})
+            {name: [r[2 * i + 3] for r in rows] for i, name in enumerate(names)})
 
 
 @dataclass(frozen=True)
@@ -174,19 +335,26 @@ class Plan:
     export_lines: tuple[str, ...] = ()
     stop_time_s: float = 0.0
     problem: str = ""
+    #: Control lines that must run before the analysis.
+    save_lines: tuple[str, ...] = ()
 
     @property
     def applicable(self) -> bool:
         return bool(self.devices or self.problem)
 
-    def score(self, wave: Path) -> dict:
+    @property
+    def current_names(self) -> tuple[str, ...]:
+        return tuple(n for d in self.devices for n in d.junction_vectors())
+
+    def score(self, wave: Path, temp_c: float | None = None) -> dict:
         if self.problem:
             raise StressError(self.problem)
-        time, voltages = read_wave(wave, self.nodes)
+        time, series = read_wave(wave, (*self.nodes, *self.current_names))
         if time[-1] < self.stop_time_s * (1 - 1e-6):
             raise StressError(f"waveform ends at {time[-1]:g} s, before the "
                               f"planned {self.stop_time_s:g} s")
-        return {"samples": len(time), "devices": check(self.devices, time, voltages)}
+        return {"samples": len(time), "duration_s": time[-1],
+                "devices": check(self.devices, time, series, series, temp_c)}
 
 
 def plan(circuit: str, analyses: Sequence[str], options: Sequence[str], wave_name: str) -> Plan:
@@ -199,6 +367,12 @@ def plan(circuit: str, analyses: Sequence[str], options: Sequence[str], wave_nam
         stop = stop_time(analyses, options, circuit)
     except StressError as exc:
         return Plan(problem=str(exc))
-    nodes = tuple(sorted({n for d in found for n in (d.gate, d.source)} - set(GROUND)))
-    vectors = " ".join(["time", *(f"v({n})" for n in nodes)])
-    return Plan(found, nodes, ("setplot tran1", f"wrdata {wave_name} {vectors}"), stop)
+    nodes = tuple(sorted(
+        {n for d in found for n in (d.drain, d.gate, d.source, d.bulk)} - set(GROUND)))
+    currents = [n for d in found for n in d.junction_vectors()]
+    vectors = " ".join(["time", *(f"v({n})" for n in nodes), *currents])
+    # One 'save' per device keeps the lines short; 'all' keeps the node
+    # voltages and branch currents the measurements use.
+    save = ("save all", *(f"save {' '.join(d.junction_vectors())}" for d in found))
+    return Plan(found, nodes, ("setplot tran1", f"wrdata {wave_name} {vectors}"), stop,
+                save_lines=save)

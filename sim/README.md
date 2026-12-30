@@ -15,11 +15,13 @@ python3 -m pip install pytest==8.4.2
 python3 -m pytest sim/tests
 ```
 
-## Gate stress
+## Terminal stress monitors
 
-Every SG13G2 MOSFET in a testbench is found from its netlist and |V(G) − V(S)| is checked at every timestep of the transient: 3.3 V for `sg13_hv_*`, 1.65 V for `sg13_lv_*`, equality allowed. A violation fails the run and names the device; a deck that cannot be checked fails too (the rules are in [`harness/gate_stress.py`](harness/gate_stress.py)). **VGD, VDS and body-diode bias are not checked yet**, so this alone does not qualify a switching bench.
+Every SG13G2 MOSFET in a testbench is found from its netlist and monitored at every timestep of the transient: signed VGS, VGD, VDS, VBS and drain-to-body voltage, and the current of both body junctions. Only |VGS| has a published limit (3.3 V for `sg13_hv_*`, 1.65 V for `sg13_lv_*`, equality allowed); a violation fails the run and names the device and rule, and a deck that cannot be checked fails too (the rules are in [`harness/gate_stress.py`](harness/gate_stress.py)). **Everything else is reported `unqualified`, never as a pass**, so no run qualifies the converter's SOA: see [`spec/device-limits.md`](../spec/device-limits.md).
 
 ## Experiments
+
+[`body-diode/`](body-diode/testbench/tb.json): imposed drain excursions that check the junction current the monitors read from the model against a series bulk ammeter. Not a commutation simulation.
 
 [`smoke/`](smoke/testbench/tb.json): one HV and one LV MOSFET of each polarity and a `cap_cmim`, showing the models load and simulate. Its supplies are bench supplies (2.5 V for HV, 1.2 V for LV), not `VIN`, and it says nothing about the converter.
 

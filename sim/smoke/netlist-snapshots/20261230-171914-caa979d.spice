@@ -1,0 +1,31 @@
+* Frozen netlist snapshot for record 20261230-171914-caa979d
+* sha256     : f5e849fe455b0b164998aa0896fa0d38253368081a379a77e36ed3c269214b61
+* This is a verbatim copy taken at record time. Do not edit.
+* SG13G2 model smoke bench (netlist fragment): one HV and one LV MOSFET of
+* each polarity, and cap_cmim. Not the buck converter.
+* vdd_val is a bench supply for the HV devices (2.5 V nominal, 2.75 V max);
+* the LV rail is 0.48 x vdd_val (1.2 V nominal, 1.32 V max). Neither is VIN.
+* Every node stays between 0 and its rail, so every terminal pair is in rating.
+Vdd vdd 0 dc 'vdd_val'
+Elv lvdd 0 vdd 0 0.48
+
+* Gate drive: each NMOS is pulsed off->on, each PMOS off->on.
+Vhn hng 0 pulse(0 'vdd_val' 20n 5n 5n 100n 200n)
+Vhp hpg 0 pulse('vdd_val' 0 20n 5n 5n 100n 200n)
+Vln lng 0 pulse(0 '0.48*vdd_val' 20n 5n 5n 100n 200n)
+Vlp lpg 0 pulse('0.48*vdd_val' 0 20n 5n 5n 100n 200n)
+
+* Drain currents are read by 0 V sense sources.
+Vimhn vdd hnd 0
+XHN hnd hng 0 0 sg13_hv_nmos w=2u l=0.6u ng=1 m=1
+Vimhp hpd 0 0
+XHP hpd hpg vdd vdd sg13_hv_pmos w=4u l=0.5u ng=1 m=1
+Vimln lvdd lnd 0
+XLN lnd lng 0 0 sg13_lv_nmos w=1u l=0.13u ng=1 m=1
+Vimlp lpd 0 0
+XLP lpd lpg lvdd lvdd sg13_lv_pmos w=2u l=0.13u ng=1 m=1
+
+* MiM: RC step response; the time to half the step reads R*C.
+Vc cin 0 pulse(0 1 20n 1n 1n 1u 2u)
+Rc cin cn 100k
+XC cn 0 cap_cmim w=30u l=30u

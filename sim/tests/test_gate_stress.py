@@ -1,4 +1,4 @@
-"""The |VGS| checker and its wiring into a run."""
+"""The terminal stress monitors and their wiring into a run."""
 
 from pathlib import Path
 
@@ -28,7 +28,8 @@ def test_limit_is_inclusive_and_any_sample_counts(model, sign):
 
     def result(middle):
         return gate_stress.check(found, time, {"g": [0.0, sign * middle, 0.0],
-                                               "s": [0.0] * 3, "d": [0.0] * 3})[0]
+                                               "s": [0.0] * 3,
+                                               "d": [0.0] * 3, "b": [0.0] * 3})[0]
 
     assert not result(limit)["violation"]
     over = result(limit + 0.01)  # only the intermediate sample is over
@@ -37,8 +38,8 @@ def test_limit_is_inclusive_and_any_sample_counts(model, sign):
 
 def test_it_is_gate_minus_source_not_gate_to_ground():
     found = _one("sg13_hv_pmos")
-    assert not gate_stress.check(found, [0.0], {"g": [3.6], "s": [3.6]})[0]["violation"]
-    assert gate_stress.check(found, [0.0], {"g": [0.0], "s": [3.6]})[0]["violation"]
+    assert not gate_stress.check(found, [0.0], {"g": [3.6], "s": [3.6], "d": [0.0], "b": [3.6]})[0]["violation"]
+    assert gate_stress.check(found, [0.0], {"g": [0.0], "s": [3.6], "d": [0.0], "b": [3.6]})[0]["violation"]
 
 
 def test_every_smoke_device_is_inventoried():
@@ -88,11 +89,13 @@ def test_truncated_or_nonfinite_waveform_is_not_scored(tmp_path):
 def test_run_scores_the_waveform_ngspice_wrote(fake_pdk, monkeypatch, tmp_path, peak, verdict):
     tb, pdk = load(SMOKE), find_pdk()
     points = build_grid(resolve_corners(["tt"]), [27.0], [2.5])
-    nodes = gate_stress.plan(tb.captured_netlist().decode(), tb.analyses, tb.options, "w").nodes
+    plan = gate_stress.plan(tb.captured_netlist().decode(), tb.analyses, tb.options, "w")
+    nodes = plan.nodes
 
     def fake_run(argv, *, cwd, **_):
         if peak is not None:  # an intermediate spike on the HV NMOS gate only
             series = [[0.0, peak if n == "hng" else 0.0, 0.0] for n in nodes]
+            series += [[0.0] * 3 for _ in plan.current_names]
             (Path(cwd) / "tt_27c_2.50v.wave").write_text(_wrdata([0.0, 25e-9, 400e-9], *series))
         out = "".join(f"m_{name} = 100\n" for name in tb.measure)
         return runner.subprocess.CompletedProcess(argv, 0, out, "")
@@ -102,7 +105,87 @@ def test_run_scores_the_waveform_ngspice_wrote(fake_pdk, monkeypatch, tmp_path, 
     analysis = report.analyze_results(tb, points, results)
     assert report.result_verdict(analysis, len(results)) == verdict
     if verdict == "fail":
-        assert [f["measurement"] for f in analysis["failures"]] == ["|VGS| of xhn (sg13_hv_nmos)"]
+        assert [f["measurement"] for f in analysis["failures"]] == [
+            "|VGS| of xhn (sg13_hv_nmos), rule IHP-PS1.2-2.4-VGS"]
         assert (tmp_path / "logs" / "tt_27c_2.50v.wave").is_file()
+    if verdict != "error":
+        text = "\n".join(report._stress_section(
+            {"points": [r.as_dict() for r in results]}))
+        assert "SOA is NOT qualified" in text
+        assert ("**VIOLATION**" in text) == (verdict == "fail")
     if verdict == "error":
         assert "gate stress unscored" in results[0].message
+
+
+def _run(model, l, temp_c, **volts):
+    """Monitor one device over three samples; each of d/g/s/b is one level
+    held only at the middle sample (0 V otherwise)."""
+    found = gate_stress.devices(f"XDUT d g s b {model} w=10u l={l} m=2")
+    series = {n: [0.0, volts.get(n, 0.0), 0.0] for n in "dgsb"}
+    return gate_stress.check(found, [0.0, 1e-9, 2e-9], series, temp_c=temp_c)[0]
+
+
+# model, rated L, a shorter L, rated temperature, sign of normal on-drive
+RATED = [("sg13_hv_nmos", "0.6u", "0.45u", 27.0, 1), ("sg13_hv_pmos", "0.5u", "0.4u", 27.0, -1),
+         ("sg13_lv_nmos", "0.13u", None, 125.0, 1), ("sg13_lv_pmos", "0.13u", None, 125.0, -1)]
+
+
+@pytest.mark.parametrize("model, l, short, temp, sign", RATED)
+def test_vgs_rule_passes_only_at_its_published_conditions(model, l, short, temp, sign):
+    rule = gate_stress.RULES[model]
+    good = _run(model, l, temp, g=sign * rule.limit_v)
+    assert good["quantities"]["VGS"]["status"] == "pass" and not good["violation"]
+
+    bad = _run(model, l, temp, g=sign * (rule.limit_v + 0.01))
+    assert bad["violation"] and bad["device"] == "xdut" and bad["rule"] == rule.rule_id
+    assert bad["quantities"]["VGS"]["status"] == "violation"
+
+    outside = [_run(model, l, 85.0, g=sign), _run(model, l, None, g=sign),
+               _run(model, l, temp, g=-sign * 0.5), _run(model, "lpar", temp, g=sign)
+               if rule.min_l_m else _run(model, l, -40.0, g=sign)]
+    if short:
+        outside.append(_run(model, short, temp, g=sign))
+    for result in outside:
+        vgs = result["quantities"]["VGS"]
+        assert vgs["status"] == "unqualified" and vgs["reason"]
+    # The magnitude screen still rejects, whatever the conditions.
+    for g in (sign, -sign):
+        assert _run(model, short or l, 85.0, g=g * (rule.limit_v + 0.01))["violation"]
+
+
+def test_unrated_quantities_are_signed_and_never_pass():
+    result = _run("sg13_hv_nmos", "0.6u", 27.0, d=-1.0, g=0.5, b=0.2, s=0.1)
+    quantities = result["quantities"]
+    expect = {"VGS": 0.4, "VGD": 1.5, "VDS": -1.1, "VBS": 0.1, "VDB": -1.2}
+    for name, value in expect.items():
+        q = quantities[name]
+        extreme = q["max_v"] if value > 0 else q["min_v"]
+        assert extreme == pytest.approx(value)
+        assert q["status"] == ("pass" if name == "VGS" else "unqualified")
+    # Even a gross VDS is reported, not judged.
+    assert not _run("sg13_lv_nmos", "0.13u", 125.0, d=50.0)["violation"]
+
+
+@pytest.mark.parametrize("model, forward", [("sg13_hv_nmos", -0.8), ("sg13_hv_pmos", 0.8)])
+def test_junction_current_is_attributed_to_the_netlist_terminal(model, forward):
+    """Drain pulsed past the rails: PSP reports that current as 'ijs' because
+    it swaps D/S internally; two pulses 100 ns apart."""
+    found = gate_stress.devices(f"XDUT d 0 0 0 {model} w=10u l=0.6u")
+    time = [0.0, 1e-9, 2e-9, 101e-9, 102e-9, 103e-9]
+    drain = [0.0, forward, 0.0, 0.0, forward, 0.0]
+    ijs, ijd = found[0].junction_vectors()
+    current = {ijs: [abs(v) * 1e-3 for v in drain], ijd: [-1e-17] * 6}
+    junctions = gate_stress.check(found, time, {"d": drain}, current, 27.0)[0]["junctions"]
+    hit = junctions["drain"]
+    assert hit["status"] == "unqualified" and hit["peak_a"] == pytest.approx(0.8e-3)
+    assert hit["pulses"] == 2 and hit["repetition_hz"] == pytest.approx(1e7, rel=0.02)
+    assert hit["max_width_s"] == pytest.approx(2e-9)
+    assert hit["max_pulse_charge_c"] == pytest.approx(0.8e-12)
+    assert hit["peak_a_per_um_width"] == pytest.approx(0.8e-4)
+    assert junctions["source"]["peak_a"] == 0.0 and junctions["source"]["pulses"] == 0
+
+
+def test_missing_junction_waveform_is_refused():
+    found = gate_stress.devices("XDUT d 0 0 0 sg13_hv_nmos w=1u l=1u")
+    with pytest.raises(gate_stress.StressError, match="xdut.*junction current"):
+        gate_stress.check(found, [0.0], {"d": [0.0]}, {}, 27.0)

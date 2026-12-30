@@ -2,7 +2,7 @@
   "name": "smoke",
   "netlist": "smoke.spice",
   "description": "SG13G2 HV and LV MOSFETs of both polarities and cap_cmim. Not the buck converter.",
-  "claim": "The SG13G2 HV/LV MOS and MiM models load and simulate through sim/harness, with |VGS| within rating at every sampled instant. Bench supplies only; says nothing about VIN or the converter.",
+  "claim": "The SG13G2 HV/LV MOS and MiM models load and simulate through sim/harness, with no device exceeding its |VGS| magnitude screen at any sampled instant; not an SOA qualification. Bench supplies only; says nothing about VIN or the converter.",
   "nominal_supply_v": 2.5,
   "supply_tolerance": 0.1,
   "temperatures_c": [-40, 27, 125],
