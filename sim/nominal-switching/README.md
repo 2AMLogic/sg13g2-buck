@@ -2,18 +2,18 @@
 
 One open-loop point: TT, 27 C, 3.00 V delivered VIN, 12 ohm load, 2.0 MHz. It is **not** a sized design, a PVT characterization or an SOA qualification.
 
-Result of record: [`20261230-213028-b4e1cb9`](records/20261230-213028-b4e1cb9.md). Every edge is in its [edge table](corners/20261230-213028-b4e1cb9/tt_27c_3.00v.edges.csv).
+Previous 110 µs run: [`20261230-213028-b4e1cb9`](records/20261230-213028-b4e1cb9.md). The [edge table](corners/20261230-213028-b4e1cb9/tt_27c_3.00v.edges.csv) covers that run. The extended transient is awaiting a complete record.
 
 ## Reproduce
 
 From `sim/`, with `PDK_ROOT` / `PDK` pointing at IHP-Open-PDK 0.3.0:
 
 ```sh
-python3 -m harness.cli run nominal-switching --num-threads 1 --timeout 1800 \
+python3 -m harness.cli run nominal-switching --num-threads 1 --timeout 2400 \
     --subset-reason "nominal point only"
 ```
 
-About 13 min on one core, 5 GB of memory and 5 GB of scratch waveform. The waveform is not committed; delete `corners/<record-id>/*.wave` afterwards.
+Allow at least 30 minutes on one core and 12 GB of scratch space for the waveform. The harness keeps the waveform under `nominal-switching/_build/`.
 
 Tools of the recorded run: ngspice 47, IHP-Open-PDK 0.3.0 (`mos_tt`, `cap_typ`), and its compiled models (SHA-256 prefixes: `psp103` `2e4299c4`, `psp103_nqs` `839b1644`, `r3_cmc` `4fead17b`, `mosvar` `25e64a37`).
 
@@ -31,11 +31,11 @@ All values are in [`testbench/make_testbench.py`](testbench/make_testbench.py), 
 | Package, each of VIN and PGND | 30 mohm and 0.5 nH; the SW bond is the same |
 | On die | 200 pF with 0.2 ohm across VIN/PGND; 5 pF on SW |
 | Bias rails | ideal sources with 2 ohm: PGND + 2.4 V and VIN - 2.4 V (200 pF each), VIN - 3.0 V cascode bias (20 pF), 1.2 V logic (50 pF) |
-| Window | 90-110 us (40 periods); the run stops at 110 us |
+| Windows | 175–225 µs (100 periods) and 125–225 µs (200 periods). The transient continues to 225.045 µs for the last commutation. |
 
 The bias sources are ideal and their power is not drawn from VIN. **Input power (128.3 mW) over output power (118.3 mW) is therefore not an efficiency.**
 
-## Results
+## Previous 110 µs results
 
 | Quantity | Value |
 |---|---|
@@ -81,4 +81,24 @@ Displacement current is the remainder of the SW node balance for both switches t
 ## Numerical limits
 
 - The transient is fragile. It needed `gear`, `reltol=1e-4` and `trtol=1`, and stops with "timestep too small" with looser settings or with 0 V ammeters on the switch drains. [`20261230-211154-4079ccd`](records/20261230-211154-4079ccd.md) is such a failure.
-- No time-step convergence study was run. Extrema and pulse integrals are single-`tmax` (1 ns) values.
+- [Timestep comparison](diode-timestep.csv) repeats the first 45.045 µs at successively halved maximum steps. This interval contains the startup peaks and the full soft start. The CSV includes both terminals of both power switches, peak timestamps, junction bias and pulse measurements at each step.
+
+| Maximum step (ns) | LS drain peak (mA) | Peak time (µs) | Longest LS drain pulse (ns) | Largest charge per LS drain pulse (pC) |
+|---:|---:|---:|---:|---:|
+| 1 | 5.21388 | 11.554165 | 4.61843 | 6.62229 |
+| 0.5 | 5.20229 | 12.558698 | 4.61841 | 6.62232 |
+| 0.25 | 5.21219 | 13.061114 | 4.61831 | 6.62231 |
+| 0.125 | 5.22498 | 11.052060 | 4.61816 | 6.62240 |
+| 0.0625 | 5.24804 | 12.558692 | 4.61808 | 6.62214 |
+
+The final halving changed the LS drain peak by 0.023 mA (0.44%), the largest pulse charge by 0.00026 pC, and the longest pulse by 0.000083 ns. The largest sample moved between nearby PWM cycles. The HS drain peak stayed near 1.43 pA with no reported pulses. The startup comparison measures compact-model sensitivity. The IHP data supply no repetitive junction-current rating.
+
+From `sim/`, repeat the startup comparisons against the nominal testbench:
+
+```sh
+for step in 1 0.5 0.25 0.125 0.0625
+do
+    PYTHONPATH=. python3 nominal-switching/testbench/check_timestep.py \
+        "$step" "nominal-switching/_build/timestep-$step" --stop-us 45.045
+done
+```
