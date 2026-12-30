@@ -1,0 +1,11 @@
+{
+  "_comment": [
+    "Checked before any point is simulated (harness/toolchain.py).",
+    "pdk_version: IHP-Open-PDK 0.3.0, read from the install's .fetched-version.",
+    "ngspice_min_major: floor; needs OSDI support.",
+    "Verilog-A compiler: OpenVAF-Reloaded, pinned by sha256 in sim/tools/build-osdi.sh."
+  ],
+  "pdk_version": "0.3.0",
+  "ngspice_min_major": 46,
+  "python_min": "3.10"
+}
