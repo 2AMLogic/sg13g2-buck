@@ -1,0 +1,84 @@
+# Nominal switching bench (issue #3, milestone A)
+
+One open-loop point: TT, 27 C, 3.00 V delivered VIN, 12 ohm load, 2.0 MHz. It is **not** a sized design, a PVT characterization or an SOA qualification.
+
+Result of record: [`20261230-213028-b4e1cb9`](records/20261230-213028-b4e1cb9.md). Every edge is in its [edge table](corners/20261230-213028-b4e1cb9/tt_27c_3.00v.edges.csv).
+
+## Reproduce
+
+From `sim/`, with `PDK_ROOT` / `PDK` pointing at IHP-Open-PDK 0.3.0:
+
+```sh
+python3 -m harness.cli run nominal-switching --num-threads 1 --timeout 1800 \
+    --subset-reason "nominal point only"
+```
+
+About 13 min on one core, 5 GB of memory and 5 GB of scratch waveform. The waveform is not committed; delete `corners/<record-id>/*.wave` afterwards.
+
+Tools of the recorded run: ngspice 47, IHP-Open-PDK 0.3.0 (`mos_tt`, `cap_typ`), and its compiled models (SHA-256 prefixes: `psp103` `2e4299c4`, `psp103_nqs` `839b1644`, `r3_cmc` `4fead17b`, `mosvar` `25e64a37`).
+
+## Stimulus, fixture and windows
+
+All values are in [`testbench/make_testbench.py`](testbench/make_testbench.py), which writes the netlist the harness runs.
+
+| Item | Value |
+|---|---|
+| Command duty | 0.418 settled (trimmed by hand), raised-cosine soft start from 0.06 over 3-43 us |
+| Commanded dead time | 5 ns HS off to LS on, 3 ns LS off to HS on |
+| Power-up | VIN and 1.2 V rise 0.1-1.1 us; first command at 3 us |
+| Filter and load | 4.7 uH with 120 mohm; 10 uF with 10 mohm and 0.5 nH; 12 ohm |
+| Source and board | 10 mohm and 1 nH; 4.7 uF with 5 mohm and 0.3 nH at the pins |
+| Package, each of VIN and PGND | 30 mohm and 0.5 nH; the SW bond is the same |
+| On die | 200 pF with 0.2 ohm across VIN/PGND; 5 pF on SW |
+| Bias rails | ideal sources with 2 ohm: PGND + 2.4 V and VIN - 2.4 V (200 pF each), VIN - 3.0 V cascode bias (20 pF), 1.2 V logic (50 pF) |
+| Window | 90-110 us (40 periods); the run stops at 110 us |
+
+The bias sources are ideal and their power is not drawn from VIN. **Input power (128.3 mW) over output power (118.3 mW) is therefore not an efficiency.**
+
+## Results
+
+| Quantity | Value |
+|---|---|
+| Settled output | 1.1915 V mean, 5.4 mVpp; load 99 mA |
+| Inductor current | 101 mA mean, 59-145 mA; 500 mA peak during start-up |
+| Settling | window halves differ by 1.45 mV; the preceding 10 us is 7 mV lower. The 0.36 mV doubling criterion of the target spec is **not** met |
+| Delivered VIN at the pins | 2.949-3.049 V in the window; 2.804-3.167 V over the whole record, **17 mV above the 3.15 V envelope** during start-up |
+| SW excursion | down to -2.25 V below PGND; never more than 7 mV above die VIN |
+| Gate on-drive (source-referenced) | HS up to 2.41 V, LS up to 2.43 V |
+| Hold-off before the first command | HS max 0.16 V (0.46 V under vth), LS 0.02 V |
+
+Hold-off here relies on the idle command stimulus, the gate-source pulls and the latch keepers. Loss of the controller supply while VIN stays up, and shutdown, are not exercised.
+
+### Commutation
+
+| Edge | realized dead time, settled / all (ns) | worst charge, all edges (nC) | gate overlap | proposed 0 overlap and ≤0.25 nC |
+|---|---|---:|---:|---|
+| HS off, LS on | 2.54-2.55 / 0.59-2.63 | 0.00000065 | 0 ps | meets |
+| LS off, HS on | 3.99 / 3.97-4.00 | 0.018 | 0 ps | meets |
+
+Counting `VGD` as well as `VGS` shows up to 1.8 ns where both channels can conduct, from the reverse-conducting switch. The criterion as written uses `VGS`; the charge integral is the independent check.
+
+### Stress monitors
+
+All 40 MOSFETs in the netlist are monitored from t = 0: 2 power switches, 8 LV inverter devices, 14 level-shifter devices on the high side, 4 on the low side, and 8 driver devices on each side.
+
+- **0 violations** of the `|VGS|` screens.
+- **3 source-supported `VGS` passes**: `xuc1`, `xuc2`, `xh1n`.
+- **37 `unqualified`**: opposite-polarity `VGS`, and for the 8 LV devices a rating published at 125 C only.
+- `VGD`, `VDS`, `VBS`, drain-to-body and junction current are unrated for all 40. Signed extremes per device are in the record.
+
+Worth attention before sizing:
+
+- **HS `VDS` reaches -5.39 V**, above the 5.3 V minimum DC breakdown of the process specification (a leakage criterion, not a switching rating). It comes from SW undershoot coinciding with ringing on die VIN.
+- **Cascode gates need their own bias.** With them at PGND, `|VGS|` reached 3.61 and 3.80 V ([`20261230-210101-0113ecf`](records/20261230-210101-0113ecf.md), FAIL).
+
+### Diode conduction and what to distrust
+
+The LS drain junction shows 427 forward pulses: peak 5.2 mA, up to 4.6 ns and 6.6 pC each. The HS junctions have none. These are small because **the model's channel, not its junction, carries the dead-time current**: a DC check of this geometry at gate 0 gives 7 mA of junction current against 1.5 A of channel current at -2.2 V drain (0.34 mA against 0.10 A at -0.8 V). Real silicon may clamp SW much closer to PGND. Treat the -2.25 V excursion and the diode figures as properties of the compact model, not as predictions.
+
+Displacement current is the remainder of the SW node balance for both switches together, not a per-switch measurement.
+
+## Numerical limits
+
+- The transient is fragile. It needed `gear`, `reltol=1e-4` and `trtol=1`, and stops with "timestep too small" with looser settings or with 0 V ammeters on the switch drains. [`20261230-211154-4079ccd`](records/20261230-211154-4079ccd.md) is such a failure.
+- No time-step convergence study was run. Extrema and pulse integrals are single-`tmax` (1 ns) values.
