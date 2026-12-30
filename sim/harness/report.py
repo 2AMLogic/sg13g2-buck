@@ -616,11 +616,11 @@ def matrix_conformance(tb: Testbench, points) -> dict:
 
     required_temps = {round(t, 6) for t in DEFAULT_TEMPERATURES_C}
     nominal = tb.nominal_supply_v
-    required_supplies = {
-        round(nominal * (1.0 - DEFAULT_SUPPLY_TOLERANCE), 6),
-        round(nominal, 6),
-        round(nominal * (1.0 + DEFAULT_SUPPLY_TOLERANCE), 6),
-    }
+    required_supplies = {round(v, 6) for v in (tb.required_supplies_v or (
+        nominal * (1.0 - DEFAULT_SUPPLY_TOLERANCE),
+        nominal,
+        nominal * (1.0 + DEFAULT_SUPPLY_TOLERANCE),
+    ))}
 
     missing: list[str] = []
     if not required_temps <= temps:

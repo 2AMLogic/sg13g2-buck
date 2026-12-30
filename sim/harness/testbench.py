@@ -63,6 +63,8 @@ offending value:
     nominal_supply_v   finite number > 0
     supply_tolerance   finite number with 0 <= tol < 1 (fraction, 0.1 = +/-10%)
     temperatures_c     non-empty array of finite numbers
+    required_supplies_v optional non-empty array of positive finite voltages
+                        for coverage reporting (independent of the run axis)
     measure            a JSON object mapping measurement names to ngspice
                        expressions; required and non-empty (a pair array or
                        any other non-object is refused rather than
@@ -226,6 +228,7 @@ MANIFEST_KEYS = (
     "options",
     "evidence",
     "commutation",
+    "required_supplies_v",
 )
 
 #: Parameter names the harness itself defines per PVT point. Manifest
@@ -469,6 +472,7 @@ class Testbench:
     evidence: evidence_mod.BaseExtensions = field(default_factory=evidence_mod.BaseExtensions)
     #: Switch-pair edge measurements (:mod:`commutation`); empty for none.
     commutation: dict = field(default_factory=dict)
+    required_supplies_v: tuple[float, ...] = ()
     #: The exact bytes of ``tb.json`` / the netlist fragment that :func:`load`
     #: parsed and validated. Every hash, snapshot and frozen
     #: copy derives from these, never from a later read of the live files.
@@ -600,6 +604,19 @@ def _pvt_axes(manifest: dict, path: Path) -> tuple[float, float, tuple[float, ..
     return nominal, tol, tuple(
         _finite_number(t, f"'temperatures_c'[{i}]", path) for i, t in enumerate(temps)
     )
+
+
+def _required_supplies(manifest: dict, path: Path) -> tuple[float, ...]:
+    if "required_supplies_v" not in manifest:
+        return ()
+    values = manifest["required_supplies_v"]
+    if not isinstance(values, list) or not values:
+        raise ValueError(f"{path}: 'required_supplies_v' must be a non-empty JSON array")
+    supplies = tuple(_finite_number(v, f"'required_supplies_v'[{i}]", path)
+                     for i, v in enumerate(values))
+    if any(v <= 0 for v in supplies):
+        raise ValueError(f"{path}: 'required_supplies_v' values must be positive")
+    return supplies
 
 
 def _validate_checks(checks: dict[str, dict], measure: dict[str, str], path: Path) -> None:
@@ -845,6 +862,7 @@ def load(directory: str | Path, extra_keys: tuple[str, ...] = ()) -> Testbench:
         options=options,
         evidence=extensions,
         commutation=_manifest_commutation(manifest, manifest_path),
+        required_supplies_v=_required_supplies(manifest, manifest_path),
         manifest_bytes=manifest_bytes,
         netlist_bytes=netlist_bytes,
     )

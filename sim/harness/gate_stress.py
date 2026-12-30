@@ -50,6 +50,7 @@ import re
 from array import array
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from itertools import chain
 from pathlib import Path
 
 from .testbench import _logical_lines, directive_kind
@@ -193,21 +194,21 @@ def stop_time(analyses: Sequence[str], options: Sequence[str] = (), circuit: str
 
 
 def _extremes(time: Sequence[float], values: Sequence[float]) -> dict:
-    low = min(range(len(values)), key=values.__getitem__)
-    high = max(range(len(values)), key=values.__getitem__)
-    return {"min_v": values[low], "min_time_s": time[low],
-            "max_v": values[high], "max_time_s": time[high]}
+    low, high = min(values), max(values)
+    return {"min_v": low, "min_time_s": time[values.index(low)],
+            "max_v": high, "max_time_s": time[values.index(high)]}
 
 
-def _judge_vgs(device: Device, values: Sequence[float], temp_c: float | None) -> dict:
+def _judge_vgs(device: Device, extremes: Mapping[str, float], temp_c: float | None) -> dict:
     """Status of the one quantity that has a published rule."""
     rule = RULES[device.model]
     sign = 1 if "nmos" in device.model else -1
     result = {"rule": rule.rule_id, "limit_v": rule.limit_v}
-    if max(map(abs, values)) > rule.limit_v:
+    low, high = extremes["min_v"], extremes["max_v"]
+    if max(abs(low), abs(high)) > rule.limit_v:
         return {**result, "status": "violation"}
     reasons = []
-    if max(-sign * v for v in values) > NOISE_V:
+    if (-low if sign > 0 else high) > NOISE_V:
         reasons.append("opposite-polarity VGS has no rating")
     if temp_c is None or device.trise or abs(temp_c - rule.temp_c) > 1e-6:
         reasons.append(f"rated at {rule.temp_c:g} C only")
@@ -223,26 +224,28 @@ def _judge_vgs(device: Device, values: Sequence[float], temp_c: float | None) ->
 
 def _junction(time: Sequence[float], bias: Sequence[float], current: Sequence[float]) -> dict:
     """Forward conduction of one junction; ``bias`` is anode minus cathode."""
-    peak = max(range(len(current)), key=current.__getitem__)
+    peak = max(current)
+    peak_bias = max(bias)
     forward = [max(i, 0.0) for i in current]
     steps = [(forward[k] + forward[k + 1]) / 2 * (time[k + 1] - time[k])
              for k in range(len(time) - 1)]
     pulses: list[dict] = []
     start = None
-    for k, volts in enumerate([*bias, -math.inf]):
-        if volts > FORWARD_V and start is None:
-            start = k
-        elif volts <= FORWARD_V and start is not None:
-            # Edges are resolved to the neighbouring samples (upper bound).
-            first, last = max(start - 1, 0), min(k, len(time) - 1)
-            pulses.append({"start_s": time[first], "width_s": time[last] - time[first],
-                           "charge_c": sum(steps[first:last])})
-            start = None
+    if peak_bias > FORWARD_V:
+        for k, volts in enumerate(chain(bias, (-math.inf,))):
+            if volts > FORWARD_V and start is None:
+                start = k
+            elif volts <= FORWARD_V and start is not None:
+                # Edges are resolved to the neighbouring samples (upper bound).
+                first, last = max(start - 1, 0), min(k, len(time) - 1)
+                pulses.append({"start_s": time[first], "width_s": time[last] - time[first],
+                               "charge_c": sum(steps[first:last])})
+                start = None
     span = pulses[-1]["start_s"] - pulses[0]["start_s"] if len(pulses) > 1 else 0.0
     return {
         "status": "unqualified",
-        "peak_forward_v": max(bias),
-        "peak_a": max(current[peak], 0.0), "peak_time_s": time[peak],
+        "peak_forward_v": peak_bias,
+        "peak_a": max(peak, 0.0), "peak_time_s": time[current.index(peak)],
         "charge_c": sum(steps),
         "pulses": len(pulses),
         "max_width_s": max((p["width_s"] for p in pulses), default=0.0),
@@ -281,14 +284,15 @@ def check(found: Sequence[Device], time: Sequence[float],
                   for name, (p, n) in QUANTITIES.items()}
         quantities = {name: {**_extremes(time, values), "status": "unqualified"}
                       for name, values in signed.items()}
-        quantities["VGS"].update(_judge_vgs(device, signed["VGS"], temp_c))
-        magnitudes = [abs(x) for x in signed["VGS"]]
-        index = max(range(len(magnitudes)), key=magnitudes.__getitem__)
-        violation = quantities["VGS"]["status"] == "violation"
+        vgs = quantities["VGS"]
+        vgs.update(_judge_vgs(device, vgs, temp_c))
+        peak, peak_time = max((abs(vgs["min_v"]), -vgs["min_time_s"]),
+                              (abs(vgs["max_v"]), -vgs["max_time_s"]))
+        violation = vgs["status"] == "violation"
         result = {
             "device": device.name, "model": device.model,
             "w_m": device.w_m, "l_m": device.l_m, "mult": device.mult, "temp_c": temp_c,
-            "limit_v": device.limit_v, "peak_v": magnitudes[index], "time_s": time[index],
+            "limit_v": device.limit_v, "peak_v": peak, "time_s": -peak_time,
             "violation": violation,
             "rule": RULES[device.model].rule_id,
             "quantities": quantities,
@@ -323,17 +327,20 @@ def read_wave(path: Path, names: Sequence[str]) -> tuple[array, dict[str, array]
             for line in handle:
                 if not line.strip():
                     continue
-                row = [float(t) for t in line.split()]
-                if len(row) != width or len({row[1], *row[0::2]}) != 1:
+                row = line.split()
+                if len(row) != width:
+                    raise StressError(f"waveform {path.name} is empty or malformed")
+                scales = {row[1], *row[0::2]}
+                if len(scales) != 1 and len({float(scale) for scale in scales}) != 1:
                     raise StressError(f"waveform {path.name} is empty or malformed")
                 for column, value in zip(columns, row[1::2]):
-                    column.append(value)
+                    column.append(float(value))
     except StressError:
         raise
     except (OSError, ValueError) as exc:
         raise StressError(f"cannot read waveform {path.name}: {exc}") from exc
-    if not columns[0]:
-        raise StressError(f"waveform {path.name} is empty or malformed")
+    if not columns[0] or not all(map(math.isfinite, columns[0])):
+        raise StressError(f"waveform {path.name} has missing or nonfinite time samples")
     return columns[0], dict(zip(names, columns[1:]))
 
 
@@ -370,6 +377,9 @@ class Plan:
         if time[-1] < self.stop_time_s * (1 - 1e-6):
             raise StressError(f"waveform ends at {time[-1]:g} s, before the "
                               f"planned {self.stop_time_s:g} s")
+        for name in self.probes:
+            if not all(map(math.isfinite, series[name])):
+                raise StressError(f"{wave.name}: nonfinite probe {name!r}")
         report = {"samples": len(time), "duration_s": time[-1],
                   "devices": check(self.devices, time, series, series, temp_c)}
         if analyze is not None:

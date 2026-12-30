@@ -4,12 +4,15 @@ No PDK and no simulator needed."""
 from __future__ import annotations
 
 import importlib.util
+import re
 from array import array
 from pathlib import Path
 
 import pytest
 
 from harness import commutation, gate_stress
+from harness.corners import CORNERS, PvtPoint
+from harness.report import matrix_conformance
 from harness.testbench import load
 
 REPO = Path(__file__).resolve().parents[2]
@@ -115,3 +118,126 @@ def test_every_design_mosfet_is_monitored():
     design = gate_stress.devices((REPO / "design" / "buck_stage.spice").read_text())
     bench = gate_stress.devices((BENCH / "testbench" / "nominal.spice").read_text())
     assert design == bench and len(design) > 2
+
+
+def test_crossings_inside_one_solver_step_are_resolved_before_combining():
+    time = array("d", (k * 1e-9 for k in range(101)))
+    devices, series = _series(time, ls_on_ns=20.0)
+    series["ghs"][19:21] = array("d", [0.6, 3.0])
+    series["gls"][19:21] = array("d", [0.0, 2.4])
+    series["v(lscmd)"][20:23] = array("d", [1.2, 1.2, 1.2])
+    for device, peak in zip(devices, (19, 20)):
+        prefix = f"@n.{device.name}.n{device.model}"
+        series[f"{prefix}[ids]"][peak] = 1.2
+        series[f"{prefix}[vth]"] = array("d", [0.6] * len(time))
+
+    report = commutation.analyze(_spec(), devices, time, series)
+    edge = report["edges"][0]
+    assert edge["dead_time_s"] == pytest.approx(-0.5e-9, abs=1e-15)
+    assert edge["overlap_s"] == pytest.approx(0.5e-9, abs=1e-15)
+    assert report["total_overlap_s"] == pytest.approx(0.5e-9, abs=1e-15)
+    assert edge["q_c"] == pytest.approx(0.30e-9, abs=1e-15)
+    scores = report["summary"]["hs_off_ls_on/all"]
+    assert scores["meets_overlap"] is False
+    assert scores["meets_q"] is False
+
+
+def test_coincident_commands_are_consumed_once_per_transition():
+    time = array("d", (k * 1e-9 for k in range(317)))
+    devices, series = _series(time, ls_on_ns=20)
+    high = [k > 0 and (k % 100 < 20 or k % 100 >= 75) for k in range(len(time))]
+    low = [20 <= k % 100 < 75 for k in range(len(time))]
+    series["v(hscmd)"] = [1.2 if on else 0.0 for on in high]
+    series["v(lscmd)"] = [1.2 if on else 0.0 for on in low]
+    series["ghs"] = [0.6 if on else 3.0 for on in high]
+    series["gls"] = [2.4 if on else 0.0 for on in low]
+
+    report = commutation.analyze(_spec(), devices, time, series)
+    edges = report["edges"]
+    assert len(edges) == 6
+    assert all(edge["status"] == "complete" for edge in edges)
+    high_to_low = [e for e in edges if e["kind"] == "hs_off_ls_on"]
+    assert [e["command_off_s"] * 1e9 for e in high_to_low] == pytest.approx([19.5, 119.5, 219.5])
+    assert all(e["command_on_s"] == e["command_off_s"] for e in edges)
+
+
+def test_commands_with_incoming_rise_first_still_pair():
+    devices, series = _series(TIME, ls_on_ns=18.0)
+    series["v(lscmd)"] = [1.2 if 18e-9 <= t < 60e-9 else 0.0 for t in TIME]
+    report = commutation.analyze(_spec(), devices, TIME, series)
+    first = report["edges"][0]
+    assert first["command_on_s"] < first["command_off_s"]
+    assert first["status"] == "complete"
+
+
+def test_gate_that_never_crosses_is_unscored():
+    devices, series = _series(TIME, ls_on_ns=23.0)
+    series["gls"] = [0.0] * len(TIME)
+    report = commutation.analyze(_spec(), devices, TIME, series)
+    edge = report["edges"][0]
+    assert edge["status"] == "missing_gate_crossing"
+    assert edge["dead_time_s"] is None
+    assert not edge["gates_settled"]
+    scores = report["summary"]["hs_off_ls_on/all"]
+    assert scores["edges_without_dead_time"] == scores["edges_not_settled"] == 1
+    assert scores["meets_q"] is None
+    assert scores["meets_overlap"] is None
+
+
+def test_truncated_and_missing_command_edges_remain_in_coverage(tmp_path):
+    time = TIME[:800]
+    devices, series = _series(time, ls_on_ns=23.0)
+    report = commutation.analyze(_spec(), devices, time, series)
+    assert report["edges"][-1]["status"] == "truncated_window"
+    assert report["summary"]["ls_off_hs_on/all"]["meets_q"] is None
+
+    series["v(lscmd)"] = [0.0] * len(time)
+    report = commutation.analyze(_spec(), devices, time, series)
+    assert [edge["status"] for edge in report["edges"]] == [
+        "missing_command_on", "missing_command_off"
+    ]
+    path = tmp_path / "edges.csv"
+    commutation.write_csv(report, path)
+    assert "missing_command_off" in path.read_text()
+    assert "unscored" in "\n".join(commutation.markdown(report))
+
+
+@pytest.mark.parametrize("nonfinite", [float("nan"), float("inf")])
+def test_nonfinite_commutation_probe_refuses_scoring(tmp_path, nonfinite):
+    devices, series = _series(TIME, ls_on_ns=23.0)
+    spec = _spec()
+    probes = commutation.probes(spec, devices)
+    plan = gate_stress.Plan(tuple(devices), ("vin", "pgnd", "ghs", "gls", "sw"), probes=probes)
+    bad = probes[0]
+    series[bad][len(TIME) // 2] = nonfinite
+    wave = tmp_path / "point.wave"
+    with wave.open("w") as handle:
+        for i, t in enumerate(TIME):
+            row = [series[name][i] for name in (*plan.nodes, *plan.current_names, *probes)]
+            handle.write(f"{t} {t} " + " ".join(f"{t} {value}" for value in row) + "\n")
+    with pytest.raises(gate_stress.StressError, match=r"point\.wave: nonfinite probe .*\[ids\]"):
+        plan.score(wave, 27, lambda *_: pytest.fail("scored a nonfinite waveform"), "commutation")
+
+
+def test_nominal_record_uses_the_converter_supply_grid():
+    bench = load(BENCH)
+    coverage = matrix_conformance(bench, [PvtPoint(CORNERS["tt"], 27, 3.0)])
+    assert "supply: missing 2.70 V, 3.15 V" in coverage["missing"]
+
+
+def test_nominal_output_doubling_windows_use_complete_pwm_periods():
+    bench = load(BENCH)
+    generator = _module(BENCH / "testbench" / "make_testbench.py")
+
+    def window(name):
+        command = next(a for a in bench.analyses if a.startswith(f"meas tran {name} "))
+        return tuple(int(t) * 1e-6 for t in re.findall(r"(?:from|to)=(\d+)u", command))
+
+    long_start, long_end = window("vout_avg")
+    short_start, short_end = window("vout_short")
+    assert short_end == long_end
+    periods = (short_end - short_start) / generator.PERIOD
+    assert round(periods) >= 100 and periods == pytest.approx(round(periods))
+    assert long_end - long_start == pytest.approx(2 * (short_end - short_start))
+    assert bench.commutation["settled_from_s"] == long_start
+    assert generator.T_STOP >= long_end + 2 * bench.commutation["window_after_s"]

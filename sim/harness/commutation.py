@@ -32,8 +32,11 @@ from __future__ import annotations
 
 import bisect
 import csv
+import math
+from collections import Counter
 from array import array
 from collections.abc import Mapping, Sequence
+from functools import cache
 
 #: ``tb.json`` ``commutation`` keys, all required.
 SPEC_KEYS = (
@@ -92,19 +95,70 @@ def _interp(t, x, at):
     return x[k - 1] + f * (x[k] - x[k - 1])
 
 
-def _integral(t, x, lo: int, hi: int) -> float:
-    return sum((x[k] + x[k + 1]) * (t[k + 1] - t[k]) for k in range(lo, hi)) / 2
+def _integral(t, x) -> float:
+    return sum((a + b) * (stop - start) for a, b, start, stop in
+               zip(x, x[1:], t, t[1:])) / 2
 
 
-def _time_above_zero(t, x, lo: int, hi: int) -> float:
-    """Duration for which the piecewise-linear ``x`` is positive."""
+def _positive_span(a: float, b: float) -> tuple[float, float]:
+    """The part of a linear step that is positive, in fractions of the step."""
+    if a > 0:
+        return 0.0, 1.0 if b >= 0 else a / (a - b)
+    if b > 0:
+        return a / (a - b), 1.0
+    return 0.0, 0.0
+
+
+def _overlap(t, hs, ls) -> float:
     total = 0.0
-    for k in range(lo, hi):
-        a, b, dt = x[k], x[k + 1], t[k + 1] - t[k]
-        if a > 0 and b > 0:
-            total += dt
-        elif a > 0 or b > 0:
-            total += dt * max(a, b) / abs(a - b)
+    for k in range(len(t) - 1):
+        if (hs[k] <= 0 and hs[k + 1] <= 0) or (ls[k] <= 0 and ls[k + 1] <= 0):
+            continue
+        hlo, hhi = _positive_span(hs[k], hs[k + 1])
+        llo, lhi = _positive_span(ls[k], ls[k + 1])
+        total += (t[k + 1] - t[k]) * max(0.0, min(hhi, lhi) - max(hlo, llo))
+    return total
+
+
+def _overlap_incl_vgd(t, hs, ls, hs_gd, ls_gd) -> float:
+    total = 0.0
+    for k in range(len(t) - 1):
+        # Each switch is on where either margin is positive. Intersect the
+        # two sets and merge their spans before adding the duration.
+        high = [_positive_span(x[k], x[k + 1]) for x in (hs, hs_gd)]
+        low = [_positive_span(x[k], x[k + 1]) for x in (ls, ls_gd)]
+        spans = sorted((max(hlo, llo), min(hhi, lhi))
+                       for hlo, hhi in high for llo, lhi in low)
+        end = 0.0
+        for lo, hi in spans:
+            if hi > max(lo, end):
+                total += (t[k + 1] - t[k]) * (hi - max(lo, end))
+                end = hi
+    return total
+
+
+def _channel_charge(t, hs, ls) -> float:
+    total = 0.0
+    for k in range(len(t) - 1):
+        h0, h1 = hs[k], hs[k + 1]
+        l0, l1 = ls[k], ls[k + 1]
+        hlo, hhi = _positive_span(h0, h1)
+        llo, lhi = _positive_span(l0, l1)
+        lo, hi = max(hlo, llo), min(hhi, lhi)
+        if hi <= lo:
+            continue
+        # The minimum changes slope where the two currents cross, even
+        # when both endpoint minima are zero.
+        at_lo = max(0.0, min(h0 + lo * (h1 - h0), l0 + lo * (l1 - l0)))
+        at_hi = max(0.0, min(h0 + hi * (h1 - h0), l0 + hi * (l1 - l0)))
+        d0, d1 = h0 - l0, h1 - l1
+        cross = d0 / (d0 - d1) if d0 != d1 else lo
+        if lo < cross < hi:
+            peak = h0 + cross * (h1 - h0)
+            area = (at_lo + peak) * (cross - lo) + (peak + at_hi) * (hi - cross)
+        else:
+            area = (at_lo + at_hi) * (hi - lo)
+        total += (t[k + 1] - t[k]) * area / 2
     return total
 
 
@@ -117,14 +171,88 @@ def _crossings(t, x, level: float, rising: bool) -> list[float]:
     return found
 
 
+def _command_edges(events):
+    """Pair adjacent opposite-switch fall/rise events, with either ordering.
+
+    An intervening command makes an earlier unmatched event incomplete.
+    Falling commands sort before coincident rising commands.
+    """
+    pending = None
+    for event in events:
+        if pending is not None:
+            _, rising, side = pending
+            if rising != event[1] and side != event[2]:
+                yield (event, pending) if rising else (pending, event)
+                pending = None
+                continue
+            yield (None, pending) if rising else (pending, None)
+        pending = event
+    if pending is not None:
+        yield (None, pending) if pending[1] else (pending, None)
+
+
+def _edge_measurements(t, margins, gd_margins, currents, sw_low, sw_high, out, into):
+    gone = _crossings(t, margins[out], 0.0, False)
+    come = _crossings(t, margins[into], 0.0, True)
+    dead = come[0] - gone[0] if gone and come else None
+    return {
+        "dead_time_s": dead,
+        "overlap_s": _overlap(t, margins["hs"], margins["ls"]),
+        "overlap_incl_vgd_s": _overlap_incl_vgd(
+            t, margins["hs"], margins["ls"], gd_margins["hs"], gd_margins["ls"]),
+        "q_c": _channel_charge(t, currents["hs_ch"], currents["ls_ch"]),
+        "i_l_start_a": currents["l"][0], "i_l_stop_a": currents["l"][-1],
+        **{f"q_{name}_c": _integral(t, series) for name, series in currents.items()},
+        "peak_disp_a": max(currents["disp"], key=abs),
+        "peak_hs_ch_a": max(currents["hs_ch"]),
+        "peak_ls_ch_a": max(currents["ls_ch"]),
+        "sw_min_v": min(sw_low),
+        "sw_above_vin_max_v": max(sw_high),
+    }
+
+
+def _summary(chosen):
+    measured = [edge for edge in chosen if "q_c" in edge]
+    complete = [edge for edge in chosen if edge["gates_settled"]]
+    worst_q = max(measured, key=lambda edge: edge["q_c"], default=None)
+    overlap = max((edge["overlap_s"] for edge in measured), default=None)
+    overlap_rev = max((edge["overlap_incl_vgd_s"] for edge in measured), default=None)
+    dead = [edge["dead_time_s"] for edge in measured if edge["dead_time_s"] is not None]
+    covered = bool(chosen) and len(complete) == len(chosen)
+
+    def meets(value, limit):
+        if value is not None and value > limit:
+            return False
+        return True if covered else None
+
+    q = worst_q["q_c"] if worst_q is not None else None
+    return {
+        "edges": len(chosen),
+        "worst_q_c": q,
+        "worst_q_time_s": worst_q["command_off_s"] if worst_q is not None else None,
+        "worst_overlap_s": overlap,
+        "worst_overlap_incl_vgd_s": overlap_rev,
+        "dead_time_min_s": min(dead, default=None),
+        "dead_time_max_s": max(dead, default=None),
+        "edges_without_dead_time": len(chosen) - len(dead),
+        "edges_not_settled": len(chosen) - len(complete),
+        "meets_overlap": meets(overlap, TARGET_OVERLAP_S),
+        "meets_q": meets(q, TARGET_Q_C),
+        "representative": complete[-1] if complete else None,
+    }
+
+
 def analyze(spec: Mapping, devices, time: Sequence[float],
             series: Mapping[str, Sequence[float]]) -> dict:
     """``series`` holds node voltages by node name, probes and junction
     currents by vector name, all aligned with ``time``."""
+    @cache
     def get(name):
         values = series.get(name.lower())
         if values is None or len(values) != len(time):
             raise CommutationError(f"no complete waveform for {name!r}")
+        if not all(map(math.isfinite, values)):
+            raise CommutationError(f"nonfinite waveform for {name!r}")
         return values
 
     def node(name):
@@ -135,155 +263,142 @@ def analyze(spec: Mapping, devices, time: Sequence[float],
     def diff(a, b):
         return array("d", (p - q for p, q in zip(node(a), node(b))))
 
-    n = len(time)
+    if len(time) < 2:
+        raise CommutationError("commutation needs at least two waveform samples")
     hs, ls = _find(devices, spec["high"]), _find(devices, spec["low"])
     ref = spec["command_ref"]
     command = {"hs": diff(spec["high_command"], ref), "ls": diff(spec["low_command"], ref)}
 
-    drive, vth, channel, junction = {}, {}, {}, {}
-    drive_rev = {}
+    drive, vth, margins, gd_margins, currents = {}, {}, {}, {}, {}
     for key, device in (("hs", hs), ("ls", ls)):
         sign = 1 if "nmos" in device.model else -1
         vgs = diff(device.gate, device.source)
         vgd = diff(device.gate, device.drain)
         drive[key] = array("d", (sign * v for v in vgs))
-        drive_rev[key] = array("d", (max(sign * a, sign * b)
-                                     for a, b in zip(vgs, vgd)))
         vth[key] = get(_op(device, "vth"))
-        channel[key] = array("d", (s * i for s, i in zip(get(_op(device, "sdint")),
-                                                         get(_op(device, "ids")))))
+        margins[key] = array("d", (v - th for v, th in zip(drive[key], vth[key])))
+        gd_margins[key] = array("d", (sign * v - th for v, th in zip(vgd, vth[key])))
+        currents[f"{key}_ch"] = array("d", (s * i for s, i in zip(
+            get(_op(device, "sdint")), get(_op(device, "ids")))))
         # PSP exchanges drain and source when the normalised VDS is negative.
         ijs, ijd = (get(v) for v in device.junction_vectors())
         vds = diff(device.drain, device.source)
-        junction[key] = array("d", (s if sign * v < 0 else d
-                                    for v, s, d in zip(vds, ijs, ijd)))
+        currents[f"{key}_junction"] = array("d", (s if sign * v < 0 else d
+                                                   for v, s, d in zip(vds, ijs, ijd)))
 
-    i_l, i_csw = get(spec["inductor_current"]), get(spec["cap_current"])
-    disp = array("d", (l + c - (h - w - jh + jl) for l, c, h, w, jh, jl in zip(
-        i_l, i_csw, channel["hs"], channel["ls"], junction["hs"], junction["ls"])))
-    cross = array("d", (max(0.0, min(a, b)) for a, b in zip(channel["hs"], channel["ls"])))
-    margin = array("d", (min(a - ta, b - tb) for a, ta, b, tb in zip(
-        drive["hs"], vth["hs"], drive["ls"], vth["ls"])))
-    margin_rev = array("d", (min(a - ta, b - tb) for a, ta, b, tb in zip(
-        drive_rev["hs"], vth["hs"], drive_rev["ls"], vth["ls"])))
+    currents["l"] = get(spec["inductor_current"])
+    currents["csw"] = get(spec["cap_current"])
+    paths = zip(currents["l"], currents["csw"], currents["hs_ch"], currents["ls_ch"],
+                currents["hs_junction"], currents["ls_junction"])
+    currents["disp"] = array("d", (l + c - (h - w - jh + jl) for l, c, h, w, jh, jl in paths))
     sw_low = diff(spec["switch_node"], spec["return_node"])
     sw_high = diff(spec["switch_node"], spec["input_node"])
 
     level = float(spec["command_threshold_v"])
-    rises = {k: _crossings(time, command[k], level, True) for k in command}
-    falls = {k: _crossings(time, command[k], level, False) for k in command}
-    if not all(rises.values()):
-        raise CommutationError("a command never switches on")
-    first_command = min(rises["hs"][0], rises["ls"][0])
+    events = sorted((when, rising, side) for side, values in command.items()
+                    for rising in (False, True)
+                    for when in _crossings(time, values, level, rising))
+    if not events:
+        raise CommutationError("no command crossings found")
+    # With both commands initially low, the first rise enables switching
+    # from idle and has no outgoing switch.
+    initially_off = all(values[0] <= level for values in command.values())
+    first_command = events[0][0] if initially_off else time[0]
+    if initially_off and events[0][1]:
+        events = events[1:]
+
     before, after = float(spec["window_before_s"]), float(spec["window_after_s"])
     settled_from = float(spec["settled_from_s"])
-
     edges = []
-    for out, into, kind in (("hs", "ls", "hs_off_ls_on"), ("ls", "hs", "ls_off_hs_on")):
-        for off in falls[out]:
-            k = bisect.bisect_right(rises[into], off)
-            if k >= len(rises[into]):
-                continue  # the run ends before the opposite switch turns on
-            on = rises[into][k]
-            if on + after > time[-1]:
-                continue
-            lo = max(bisect.bisect_left(time, off - before) - 1, 0)
-            hi = min(bisect.bisect_left(time, on + after), n - 1)
-            end = hi
-            settled_gates = (drive[out][end] < vth[out][end]
-                             and drive[into][end] >= 0.9 * _interp(
-                                 time, drive[into], on + 2 * after))
-            # Realized dead time: outgoing drive falls through its vth, then
-            # incoming drive rises through its vth.
-            gone = next((i for i in range(lo, hi + 1) if drive[out][i] < vth[out][i]), None)
-            come = next((i for i in range(lo, hi + 1) if drive[into][i] >= vth[into][i]), None)
-            dead = None
-            if gone and come:
-                def at(i, key):
-                    a = drive[key][i - 1] - vth[key][i - 1]
-                    b = drive[key][i] - vth[key][i]
-                    return time[i] if a == b else time[i - 1] + (time[i] - time[i - 1]) * a / (a - b)
-                dead = at(come, into) - at(gone, out)
-            window = range(lo, hi + 1)
-            edges.append({
-                "kind": kind, "command_off_s": off, "command_on_s": on,
-                "start_s": time[lo], "stop_s": time[hi],
-                "settled_window": off >= settled_from,
-                "gates_settled": bool(settled_gates),
-                "dead_time_s": dead,
-                "overlap_s": _time_above_zero(time, margin, lo, hi),
-                "overlap_incl_vgd_s": _time_above_zero(time, margin_rev, lo, hi),
-                "q_c": _integral(time, cross, lo, hi),
-                "i_l_start_a": i_l[lo], "i_l_stop_a": i_l[hi],
-                "q_hs_ch_c": _integral(time, channel["hs"], lo, hi),
-                "q_ls_ch_c": _integral(time, channel["ls"], lo, hi),
-                "q_l_c": _integral(time, i_l, lo, hi),
-                "q_hs_junction_c": _integral(time, junction["hs"], lo, hi),
-                "q_ls_junction_c": _integral(time, junction["ls"], lo, hi),
-                "q_disp_c": _integral(time, disp, lo, hi),
-                "q_csw_c": _integral(time, i_csw, lo, hi),
-                "peak_disp_a": max((disp[i] for i in window), key=abs),
-                "peak_hs_ch_a": max(channel["hs"][i] for i in window),
-                "peak_ls_ch_a": max(channel["ls"][i] for i in window),
-                "sw_min_v": min(sw_low[i] for i in window),
-                "sw_above_vin_max_v": max(sw_high[i] for i in window),
-            })
-    edges.sort(key=lambda e: e["command_off_s"])
+    opposite = {"hs": "ls", "ls": "hs"}
+    for fall, rise in _command_edges(events):
+        off = fall[0] if fall is not None else None
+        on = rise[0] if rise is not None else None
+        out = fall[2] if fall is not None else opposite[rise[2]]
+        into = opposite[out]
+        anchor = off if off is not None else on
+        edge = {"kind": f"{out}_off_{into}_on", "command_off_s": off, "command_on_s": on,
+                "settled_window": anchor >= settled_from, "gates_settled": False}
+        edges.append(edge)
+        if off is None or on is None:
+            edge["status"] = "missing_command_off" if off is None else "missing_command_on"
+            continue
+
+        start = min(off, on) - before
+        stop = max(off, on) + after
+        reference = on + 2 * after
+        edge.update(start_s=start, stop_s=stop)
+        if start < time[0] or max(stop, reference) > time[-1]:
+            edge["status"] = "truncated_window"
+            continue
+
+        lo = bisect.bisect_right(time, start)
+        hi = bisect.bisect_left(time, stop)
+
+        def window(values):
+            return (_interp(time, values, start), *values[lo:hi], _interp(time, values, stop))
+
+        win_margins = {side: window(values) for side, values in margins.items()}
+        edge.update(_edge_measurements(
+            (start, *time[lo:hi], stop), win_margins,
+            {side: window(values) for side, values in gd_margins.items()},
+            {name: window(values) for name, values in currents.items()},
+            window(sw_low), window(sw_high), out, into,
+        ))
+        if edge["dead_time_s"] is None:
+            edge["status"] = "missing_gate_crossing"
+        elif (win_margins[out][-1] <= 0 < win_margins[into][-1]
+              and _interp(time, drive[into], stop) >= 0.9 * _interp(time, drive[into], reference)):
+            edge.update(status="complete", gates_settled=True)
+        else:
+            edge["status"] = "gates_not_settled"
+
     if not edges:
         raise CommutationError("no commutation edge found")
 
-    # Hold-off: before the first command, neither switch may be on.
+    # Hold-off is measured only when the trace includes time before enable.
     stop = bisect.bisect_left(time, first_command)
     holdoff = {}
-    for key, device in (("hs", hs), ("ls", ls)):
-        worst = min(range(stop), key=lambda i: vth[key][i] - drive[key][i])
-        holdoff[key] = {
-            "device": device.name, "max_drive_v": max(drive[key][:stop]),
-            "min_margin_v": vth[key][worst] - drive[key][worst], "time_s": time[worst],
-        }
-
+    gates = {}
     start = bisect.bisect_left(time, settled_from)
-    gates = {key: {"device": d.name,
-                   "drive_min_v": min(drive[key][start:]),
-                   "drive_max_v": max(drive[key][start:]),
-                   "vth_min_v": min(vth[key]), "vth_max_v": max(vth[key])}
-             for key, d in (("hs", hs), ("ls", ls))}
+    for key, device in (("hs", hs), ("ls", ls)):
+        if stop:
+            worst = max(range(stop), key=margins[key].__getitem__)
+            holdoff[key] = {
+                "device": device.name, "max_drive_v": max(drive[key][:stop]),
+                "min_margin_v": -margins[key][worst], "time_s": time[worst],
+            }
+        gates[key] = {
+            "device": device.name,
+            "drive_min_v": min(drive[key][start:], default=None),
+            "drive_max_v": max(drive[key][start:], default=None),
+            "vth_min_v": min(vth[key]), "vth_max_v": max(vth[key]),
+        }
 
     summary = {}
     for kind in ("hs_off_ls_on", "ls_off_hs_on"):
-        for phase, chosen in (("all", [e for e in edges if e["kind"] == kind]),
-                              ("settled", [e for e in edges if e["kind"] == kind
-                                           and e["settled_window"]])):
-            if not chosen:
-                raise CommutationError(f"no {kind} edge in the {phase} record")
-            worst_q = max(chosen, key=lambda e: e["q_c"])
-            dead = [e["dead_time_s"] for e in chosen if e["dead_time_s"] is not None]
-            summary[f"{kind}/{phase}"] = {
-                "edges": len(chosen),
-                "worst_q_c": worst_q["q_c"], "worst_q_time_s": worst_q["command_off_s"],
-                "worst_overlap_s": max(e["overlap_s"] for e in chosen),
-                "worst_overlap_incl_vgd_s": max(e["overlap_incl_vgd_s"] for e in chosen),
-                "dead_time_min_s": min(dead, default=None),
-                "dead_time_max_s": max(dead, default=None),
-                "edges_without_dead_time": len(chosen) - len(dead),
-                "edges_not_settled": sum(not e["gates_settled"] for e in chosen),
-                "meets_overlap": all(e["overlap_s"] <= TARGET_OVERLAP_S for e in chosen),
-                "meets_q": worst_q["q_c"] <= TARGET_Q_C,
-                "representative": chosen[-1],
-            }
+        chosen = [e for e in edges if e["kind"] == kind]
+        summary[f"{kind}/all"] = _summary(chosen)
+        summary[f"{kind}/settled"] = _summary([e for e in chosen if e["settled_window"]])
     return {
         "devices": {"high": hs.name, "low": ls.name},
         "settled_from_s": settled_from,
-        "total_overlap_s": _time_above_zero(time, margin, 0, n - 1),
+        "total_overlap_s": _overlap(time, margins["hs"], margins["ls"]),
         "holdoff": holdoff, "gates": gates, "summary": summary, "edges": edges,
     }
 
 
 def write_csv(report: Mapping, path) -> None:
     """Every edge of the record, one row each, in SI units."""
-    keys = list(report["edges"][0])
+    columns = (
+        "kind", "command_off_s", "command_on_s", "start_s", "stop_s",
+        "settled_window", "gates_settled", "dead_time_s", "overlap_s", "overlap_incl_vgd_s",
+        "q_c", "i_l_start_a", "i_l_stop_a", "q_hs_ch_c", "q_ls_ch_c", "q_l_c",
+        "q_hs_junction_c", "q_ls_junction_c", "q_disp_c", "q_csw_c", "peak_disp_a",
+        "peak_hs_ch_a", "peak_ls_ch_a", "sw_min_v", "sw_above_vin_max_v", "status",
+    )
     with open(path, "w", newline="") as handle:
-        writer = csv.DictWriter(handle, keys, lineterminator="\n")
+        writer = csv.DictWriter(handle, columns, lineterminator="\n")
         writer.writeheader()
         writer.writerows(report["edges"])
 
@@ -294,25 +409,40 @@ def markdown(report: Mapping) -> list[str]:
            f"settled window from {report['settled_from_s'] * 1e6:g} us",
            f"- total gate-overlap time over the whole record: "
            f"{report['total_overlap_s'] * 1e12:.3g} ps"]
+    def fmt(value, scale=1.0, pattern=".3g"):
+        return "n/a" if value is None else format(value * scale, pattern)
+
+    def verdict(value):
+        if value is None:
+            return "unscored"
+        return "meets" if value else "MISSES"
+
     for key in ("hs", "ls"):
-        h, g = report["holdoff"][key], report["gates"][key]
+        h, g = report["holdoff"].get(key), report["gates"][key]
+        holdoff = (f"before the first command max on-drive {h['max_drive_v']:.3g} V "
+                   f"(smallest margin to vth {h['min_margin_v']:.3g} V)" if h else
+                   "hold-off unscored")
         out.append(
-            f"- {key.upper()} `{g['device']}`: before the first command max on-drive "
-            f"{h['max_drive_v']:.3g} V (smallest margin to vth {h['min_margin_v']:.3g} V); "
-            f"settled source-referenced on-drive {g['drive_min_v']:.3g}..{g['drive_max_v']:.3g} V "
-            f"(sign-normalised); vth {g['vth_min_v']:.3g}..{g['vth_max_v']:.3g} V")
+            f"- {key.upper()} `{g['device']}`, {holdoff}. Settled source-referenced "
+            f"on-drive {fmt(g['drive_min_v'])}..{fmt(g['drive_max_v'])} V "
+            f"(sign-normalised), vth {g['vth_min_v']:.3g}..{g['vth_max_v']:.3g} V")
     out += ["",
             "| Edge / phase | edges | worst Q (nC) | at (us) | ≤0.25 nC | worst overlap (ps) "
-            "| zero overlap | overlap incl. VGD (ps) | dead time (ns) | not settled |",
+            "| zero overlap | overlap incl. VGD (ps) | dead time (ns) | incomplete |",
             "|---|---:|---:|---:|---|---:|---|---:|---|---:|"]
     for name, s in report["summary"].items():
         dead = ("n/a" if s["dead_time_min_s"] is None else
                 f"{s['dead_time_min_s'] * 1e9:.2f}..{s['dead_time_max_s'] * 1e9:.2f}")
         out.append(
-            f"| {name} | {s['edges']} | {s['worst_q_c'] * 1e9:.4g} "
-            f"| {s['worst_q_time_s'] * 1e6:.3f} | {'meets' if s['meets_q'] else 'MISSES'} "
-            f"| {s['worst_overlap_s'] * 1e12:.3g} | {'meets' if s['meets_overlap'] else 'MISSES'} "
-            f"| {s['worst_overlap_incl_vgd_s'] * 1e12:.3g} | {dead} | {s['edges_not_settled']} |")
+            f"| {name} | {s['edges']} | {fmt(s['worst_q_c'], 1e9, '.4g')} "
+            f"| {fmt(s['worst_q_time_s'], 1e6, '.3f')} | {verdict(s['meets_q'])} "
+            f"| {fmt(s['worst_overlap_s'], 1e12)} | {verdict(s['meets_overlap'])} "
+            f"| {fmt(s['worst_overlap_incl_vgd_s'], 1e12)} | {dead} | {s['edges_not_settled']} |")
+    incomplete = [edge for edge in report["edges"] if not edge["gates_settled"]]
+    if incomplete:
+        counts = Counter(edge["status"] for edge in incomplete)
+        out += ["", "Incomplete transitions by status (" + ", ".join(
+            f"`{status}` {count}" for status, count in sorted(counts.items())) + ")."]
     out += ["", "Currents into the SW node, integrated over the window of the last settled "
             "edge of each kind (pC; signs in `sim/harness/commutation.py`). "
             "`disp` is the remainder of the node balance "
@@ -321,9 +451,9 @@ def markdown(report: Mapping) -> list[str]:
             "| inductor | C_SW | disp (both) | peak disp (A) |",
             "|---|---:|" + "---:|" * 8]
     for name, s in report["summary"].items():
-        if not name.endswith("/settled"):
-            continue
         e = s["representative"]
+        if not name.endswith("/settled") or e is None:
+            continue
         cells = [e[k] * 1e12 for k in (
             "q_hs_ch_c", "q_ls_ch_c", "q_hs_junction_c", "q_ls_junction_c",
             "q_l_c", "q_csw_c", "q_disp_c")]

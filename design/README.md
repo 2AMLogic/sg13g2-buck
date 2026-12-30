@@ -19,4 +19,4 @@ The netlist `klt netlist` produces has the same `X`, `R` and `V` cards as `buck_
 
 - **Power switches**: `sg13_hv_pmos` 16000/0.5 um from VIN to SW, `sg13_hv_nmos` 6000/0.6 um from SW to PGND, with 10 and 20 ohm series gate resistors and 100 kohm gate-source pulls.
 - **Drivers**: four-stage HV inverter chains. The low side runs between `vdrv` (PGND + 2.4 V) and PGND, the high side between VIN and `vneg` (VIN - 2.4 V), so each gate swings 2.4 V relative to its own source.
-- **Level shifters**: 1.2 V LV inverters, a cross-coupled HV shifter to the 2.4 V domain, and for the high side a second cross-coupled latch at VIN with cascode PMOS devices (gates at PGND). Keeper resistors default both paths to "off".
+- **Level shifters**: 1.2 V LV inverters, a cross-coupled HV shifter to the 2.4 V domain, and for the high side a second cross-coupled latch at VIN with cascode PMOS devices whose gates connect to `vcas` (biased 3.0 V below die VIN in the nominal bench). Keeper resistors default both paths to "off".
