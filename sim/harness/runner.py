@@ -29,9 +29,10 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 
-from .corners import PvtPoint, check_unique_artifact_ids
+from . import gate_stress
+from .corners import FAMILIES, PvtPoint, check_unique_artifact_ids
 from .pdk import Pdk
 from .testbench import (
     _reserved_param_message,
@@ -49,7 +50,8 @@ _MEAS_RE = re.compile(r"^\s*m_(\w+)\s*=\s*([-+]?[0-9.]+(?:[eE][-+]?[0-9]+)?)\s*$
 # matched. `: no such command available` is what `-b` prints (still exiting 0)
 # when the control block has an unknown command, i.e. the analysis never ran.
 _ERROR_RE = re.compile(
-    r"^\s*(?:Error|ERROR|Fatal|fatal error|doAnalyses:|.*: no such command available)",
+    r"^\s*(?:Error|ERROR|Fatal|fatal error|doAnalyses:|.*: no such command available"
+    r"|.*couldn't be loaded|.*[Ee]rror opening osdi)",
     re.MULTILINE,
 )
 
@@ -94,12 +96,26 @@ def ngspice_version() -> str:
     return out.strip().splitlines()[0] if out.strip() else "unknown"
 
 
+def _osdi_lines(pdk: Pdk) -> list[str]:
+    """``pre_osdi`` loads for the PDK's compiled Verilog-A models. ngspice
+    runs them before it elaborates the circuit. The path cannot be quoted, so
+    one containing whitespace is refused."""
+    lines = []
+    for path in pdk.osdi_files:
+        text = str(absolute_path(path))
+        if any(ch.isspace() for ch in text):
+            raise ValueError(f"OSDI path {text!r} contains whitespace; pre_osdi cannot quote it")
+        lines.append(f"pre_osdi {text}")
+    return lines
+
+
 def compose_deck(
     tb: Testbench,
     pdk: Pdk,
     point: PvtPoint,
     num_threads: int = 0,
     extra_subckts: ExtraSubckts | None = None,
+    extra_control: Sequence[str] = (),
 ) -> str:
     """Build the complete, self-contained ngspice deck for one PVT point.
 
@@ -113,6 +129,9 @@ def compose_deck(
     contended host.
 
     ``extra_subckts`` -- see the module docstring's EXTENSION POINT.
+
+    ``extra_control`` -- control-block lines run after the measurement
+    ``print``s (the gate-stress waveform export, :mod:`gate_stress`).
 
     Composition refuses competing definitions of the harness-owned PVT
     parameters from either side: a ``params`` collision or a fragment
@@ -143,8 +162,9 @@ def compose_deck(
     lines += ["", f"* ---- {pdk.name} models -----------------------------------------------"]
     if pdk.design_include is not None:
         lines.append(f'.include "{absolute_path(pdk.design_include)}"')
-    for section in point.corner.sections:
-        lines.append(f'.lib "{absolute_path(pdk.model_lib)}" {section}')
+    for family, section in zip(FAMILIES, point.corner.sections, strict=True):
+        for lib in pdk.libs_for(family):
+            lines.append(f'.lib "{absolute_path(lib)}" {section}')
 
     if extra_subckts is not None:
         lines += ["", *extra_subckts(pdk)]
@@ -165,6 +185,7 @@ def compose_deck(
         ".control",
         "set numdgt=10",
         "set noaskquit",
+        *_osdi_lines(pdk),
     ]
     if num_threads:
         lines.append(f"set num_threads={num_threads}")
@@ -173,6 +194,7 @@ def compose_deck(
         lines.append(f"  let m_{name} = {expr}")
     for name in tb.measure:
         lines.append(f"  print m_{name}")
+    lines += [f"  {line}" for line in extra_control]
     lines += [".endc", ".end", ""]
     return "\n".join(lines)
 
@@ -187,6 +209,9 @@ class PointResult:
     deck: str = ""
     log: str = ""
     message: str = ""
+    #: Gate-stress report (:meth:`gate_stress.Plan.score`); ``None`` when the
+    #: testbench has no SG13G2 MOS device or the simulation did not complete.
+    stress: dict | None = None
     #: Absolute locations of the files named by ``deck`` / ``log`` (which stay
     #: bare basenames for backward compatibility). Not serialised as-is;
     #: :meth:`as_dict` turns them into ``base``-relative references.
@@ -222,6 +247,8 @@ class PointResult:
             record["missing_measurements"] = self.missing
         if self.message:
             record["message"] = self.message
+        if self.stress is not None:
+            record["stress"] = self.stress
         return record
 
 
@@ -275,9 +302,18 @@ def run_point(
     log_dir.mkdir(parents=True, exist_ok=True)
     deck_path = workdir / f"{point.corner_id}.spice"
     log_path = log_dir / f"{point.corner_id}.log"
+    # Planned from the same fragment and hook text the deck is built from.
+    wave_name = f"{point.corner_id}.wave"
+    circuit = tb.captured_netlist().decode("utf-8")
+    if extra_subckts is not None:
+        circuit = "\n".join([*extra_subckts(pdk), circuit])
+    stress = gate_stress.plan(circuit, tb.analyses, tb.options, wave_name)
     deck_text = compose_deck(
-        tb, pdk, point, num_threads=num_threads, extra_subckts=extra_subckts
+        tb, pdk, point, num_threads=num_threads, extra_subckts=extra_subckts,
+        extra_control=stress.export_lines,
     )
+    wave_path = workdir / wave_name  # where ngspice (cwd) writes it
+    wave_path.unlink(missing_ok=True)  # a stale file must never be scored
     deck_path.write_text(deck_text)
     kept_deck = deck_path
     if log_dir != workdir:
@@ -364,11 +400,32 @@ def run_point(
             message=message,
         )
 
+    report = None
+    if stress.applicable:
+        try:
+            report = stress.score(wave_path)
+        except gate_stress.StressError as exc:
+            # A point that cannot be checked is a failed point, never a clean one.
+            with log_path.open("a") as log:
+                log.write(f"\ngate stress unscored: {exc}\n")
+            return PointResult(
+                point=point,
+                status="failed",
+                measurements=measurements,
+                seconds=elapsed,
+                **refs,
+                message=f"gate stress unscored: {exc}",
+            )
+        finally:
+            if wave_path.exists() and log_dir != workdir:
+                shutil.move(wave_path, log_dir / wave_name)
+
     return PointResult(
         point=point,
         status="ok",
         measurements=measurements,
         seconds=elapsed,
+        stress=report,
         **refs,
     )
 

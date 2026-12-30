@@ -32,7 +32,7 @@ Design stage: spec
 
 **Just opened, specification phase.** The converter is awaiting schematic design, simulation and layout.
 
-The [terminal-voltage fixture](sim/vin-envelope/terminal-stimulus.cir) checks the input-tolerance arithmetic and terminal signs with imposed waveforms. The first SG13G2 device simulation is tracked in [issue #2](https://github.com/2AMLogic/sg13g2-buck/issues/2).
+The [SG13G2 model smoke bench](sim/README.md#experiments) ran the HV/LV MOS and MiM models through the simulation harness and checked gate-to-source stress. The [terminal-voltage fixture](sim/vin-envelope/terminal-stimulus.cir) checks input-tolerance arithmetic and terminal signs with imposed waveforms.
 
 **Upcoming design work**
 

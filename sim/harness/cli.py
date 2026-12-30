@@ -109,6 +109,28 @@ def cmd_list(args: argparse.Namespace) -> int:
     return 0
 
 
+def _grid_axes(args, tb) -> tuple[list[float], list[float]] | None:
+    """Temperatures and supplies to run: the manifest's, or with
+    ``--nominal-only`` just 27 C and the nominal supply."""
+    if not args.nominal_only:
+        return (list(tb.temperatures_c),
+                supply_points(tb.nominal_supply_v, tb.supply_tolerance))
+    if 27.0 not in tb.temperatures_c:
+        print("error: --nominal-only needs 27 C among the manifest's temperatures",
+              file=sys.stderr)
+        return None
+    return [27.0], [round(tb.nominal_supply_v, 6)]
+
+
+def _osdi_present(pdk: Pdk) -> bool:
+    missing = pdk.missing_osdi()
+    for path in missing:
+        print(f"error: required OSDI model missing: {path}", file=sys.stderr)
+    if missing:
+        print("Build them with sim/tools/build-osdi.sh; nothing was simulated.", file=sys.stderr)
+    return not missing
+
+
 def _resolve_pdk() -> Pdk | None:
     try:
         return find_pdk(SIM_DIR)
@@ -284,6 +306,8 @@ def cmd_run(args: argparse.Namespace) -> int:
     if isinstance(pre, int):
         return pre
     ngspice, tc_summary = pre
+    if not _osdi_present(pdk):
+        return 1
 
     # Whether a record's raw logs and decks are committed is read before any
     # workspace, bundle or simulator exists, like the pins above: a malformed
@@ -298,9 +322,10 @@ def cmd_run(args: argparse.Namespace) -> int:
         corners = sabotage(corners)
         args.no_write = True  # a sabotaged run must never enter the evidence tree
 
-    temperatures = tb.temperatures_c
-    supplies = supply_points(tb.nominal_supply_v, tb.supply_tolerance)
-    points = build_grid(corners, temperatures, supplies)
+    axes = _grid_axes(args, tb)
+    if axes is None:
+        return 2
+    points = build_grid(corners, *axes)
     try:  # before any record/bundle is reserved or worker launched
         check_unique_artifact_ids(points)
     except DuplicateArtifactError as exc:
@@ -498,13 +523,15 @@ def cmd_selftest(args: argparse.Namespace) -> int:
     pre = _toolchain_preflight(pdk, args.allow_toolchain_drift, warn_on_override=True)
     if isinstance(pre, int):
         return pre
+    if not _osdi_present(pdk):
+        return 1
 
     sabotaged = sabotage(normal)
-    temperatures = tb.temperatures_c
-    supplies = supply_points(tb.nominal_supply_v, tb.supply_tolerance)
-
-    normal_points = build_grid(normal, temperatures, supplies)
-    sabotaged_points = build_grid(sabotaged, temperatures, supplies)
+    axes = _grid_axes(args, tb)
+    if axes is None:
+        return 2
+    normal_points = build_grid(normal, *axes)
+    sabotaged_points = build_grid(sabotaged, *axes)
 
     # One exclusive workspace per invocation, with the two grids as children,
     # so concurrent selftests never share a deck.
@@ -590,6 +617,9 @@ def build_parser() -> argparse.ArgumentParser:
     p_run.add_argument("--corners", default=None,
                        help="comma-separated corner or corner-set names; overrides the "
                             "manifest's 'corners' (default: the manifest's selection)")
+    p_run.add_argument("--nominal-only", action="store_true",
+                       help="only 27 C and the nominal supply (a recorded run then "
+                            "needs --subset-reason)")
     p_run.add_argument("--jobs", type=_int_at_least(1), default=1)
     p_run.add_argument("--num-threads", type=_int_at_least(0), default=0)
     p_run.add_argument("--workdir", default="",
@@ -613,6 +643,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_selftest.add_argument("--corners", default=None,
                             help="comma-separated corner or corner-set names; overrides the "
                                  "manifest's 'corners' (default: the manifest's selection)")
+    p_selftest.add_argument("--nominal-only", action="store_true",
+                            help="only 27 C and the nominal supply")
     p_selftest.add_argument("--jobs", type=_int_at_least(1), default=1)
     p_selftest.add_argument("--workdir", default="",
                             help="parent directory for this selftest's own scratch "
