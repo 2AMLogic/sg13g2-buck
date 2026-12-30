@@ -116,6 +116,7 @@ def compose_deck(
     num_threads: int = 0,
     extra_subckts: ExtraSubckts | None = None,
     extra_control: Sequence[str] = (),
+    pre_control: Sequence[str] = (),
 ) -> str:
     """Build the complete, self-contained ngspice deck for one PVT point.
 
@@ -131,7 +132,8 @@ def compose_deck(
     ``extra_subckts`` -- see the module docstring's EXTENSION POINT.
 
     ``extra_control`` -- control-block lines run after the measurement
-    ``print``s (the gate-stress waveform export, :mod:`gate_stress`).
+    ``print``s (the stress-monitor waveform export, :mod:`gate_stress`);
+    ``pre_control`` -- lines run before the analyses (what it must ``save``).
 
     Composition refuses competing definitions of the harness-owned PVT
     parameters from either side: a ``params`` collision or a fragment
@@ -189,6 +191,7 @@ def compose_deck(
     ]
     if num_threads:
         lines.append(f"set num_threads={num_threads}")
+    lines += [f"  {line}" for line in pre_control]
     lines += [f"  {analysis}" for analysis in tb.analyses]
     for name, expr in tb.measure.items():
         lines.append(f"  let m_{name} = {expr}")
@@ -310,7 +313,7 @@ def run_point(
     stress = gate_stress.plan(circuit, tb.analyses, tb.options, wave_name)
     deck_text = compose_deck(
         tb, pdk, point, num_threads=num_threads, extra_subckts=extra_subckts,
-        extra_control=stress.export_lines,
+        extra_control=stress.export_lines, pre_control=stress.save_lines,
     )
     wave_path = workdir / wave_name  # where ngspice (cwd) writes it
     wave_path.unlink(missing_ok=True)  # a stale file must never be scored
@@ -403,7 +406,7 @@ def run_point(
     report = None
     if stress.applicable:
         try:
-            report = stress.score(wave_path)
+            report = stress.score(wave_path, point.temp_c)
         except gate_stress.StressError as exc:
             # A point that cannot be checked is a failed point, never a clean one.
             with log_path.open("a") as log:
