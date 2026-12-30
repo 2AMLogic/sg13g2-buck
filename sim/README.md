@@ -1,4 +1,4 @@
-# sim
+# Simulation
 
 Testbenches and PVT corner results (ngspice). `harness/` is the sim-harness core (see [harness/README.md](harness/README.md)).
 
@@ -37,3 +37,7 @@ python3 -m harness.cli selftest smoke
 A single point may run on a dispatch worker. The full selftest is a grid: on a fleet host submit it to the Spot batch fleet with `2AMLogic/2am` `infra/aws/repo-script-submit.py` (`--needs pdk:ihp-sg13g2 --needs tool:ngspice --wait-for-capacity 600`).
 
 **Why the recorded smoke run is one point:** it establishes only that the models load, the devices give finite values and the stress check runs on real waveforms. It characterizes nothing over PVT, so the record is marked as a subset of the mandated matrix.
+
+### Terminal-voltage fixture
+
+Run the [terminal-voltage fixture](vin-envelope/terminal-stimulus.cir) with `ngspice -b sim/vin-envelope/terminal-stimulus.cir` from the repository root. [DR-0001](../spec/decision-records/DR-0001-target-spec.md#terminal-voltage-fixture) records the imposed waveforms and measured extrema.
