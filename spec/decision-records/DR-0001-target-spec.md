@@ -1,6 +1,6 @@
 # DR-0001 — Input rail, gate drive and first buck targets
 
-Status: proposed
+**Status: RATIFIED** for the VIN design input envelope and the stated normal-polarity VGS checks only, on merge of the pull request that carries this record (issue #1). All other rows, and the remainder of device terminal SOA, remain `proposed`.
 
 ## Decision for partial ratification
 

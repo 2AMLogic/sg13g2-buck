@@ -1,6 +1,6 @@
 # SG13G2 synchronous buck target specification
 
-This macro supplies a 1.20 V core from a regulated 3.0 V rail, using on-chip switches and off-chip L/C. DR-0001 proposes **the VIN design envelope and the source-supported VGS checks only** for ratification on merge. A design target specifies what a future implementation must pass. The converter has no measured operating range or performance yet. [Decision and bench evidence](decision-records/DR-0001-target-spec.md)
+This macro supplies a 1.20 V core from a regulated 3.0 V rail, using on-chip switches and off-chip L/C. DR-0001 ratifies **the VIN design envelope and the source-supported VGS checks only**, on merge of the pull request that carries it. Everything else here remains proposed. A design target specifies what a future implementation must pass. The converter has no measured operating range or performance yet. [Decision and bench evidence](decision-records/DR-0001-target-spec.md)
 
 ## Input and drive
 
@@ -55,7 +55,7 @@ Use the schematic terminal names throughout, even when a channel conducts in rev
 | Controller `sg13_lv_nmos`, 125 °C (§2.1 pp. 7–8) | Normal on-drive 0 to +1.65 V | Open, either sign. | Open, normally positive. | Open, positive is forward at source. |
 | Controller `sg13_lv_pmos`, 125 °C (§2.2 p. 8) | Normal on-drive −1.65 to 0 V | Open, either sign. | Open, normally negative. | Open, negative is forward at source. |
 
-The LV section headings give no gate-length qualifier. Use legal geometries (drawn L ≥0.13 µm for both LV polarities), and record the selected devices. The layout minima of 0.45/0.40 µm for HV NMOS/PMOS are shorter than the lengths required for the published 3.30 V gate condition. An isolated NMOS, if used, needs its well voltages checked too (§§2.3, 2.6). [IHP layout rules, §5.8 Gat.a1–a4, p. 27][layout]
+The LV section headings give no gate-length qualifier. Use legal geometries (drawn L ≥0.13 µm for both LV polarities), and record the selected devices. The layout minima of 0.45/0.40 µm for HV NMOS/PMOS are shorter than the lengths required for the published 3.30 V gate condition. An isolated NMOS, if used, needs its well voltages checked too (§§2.3, 2.6). [IHP layout rules, §5.8 Gat.a1–a4, p. 26][layout]
 
 Use absolute VGS as a rejection screen at every temperature, and flag any drive of the opposite polarity for review. The process headings give the gate magnitudes at the temperatures listed above. The signed N/P convention follows Attachment A.b1/b2. Passing the screen at another temperature or in reverse bias leaves that condition open. Sections 2.1–2.5 report drain breakdown on monitor geometries. Attachment A.f1/f2 forces a small drain current with gate and body tied to source. A.f3 characterizes junction breakdown. These tests supply neither repetitive VDS/VGD/VBS ratings nor an allowable forward-diode pulse.
 

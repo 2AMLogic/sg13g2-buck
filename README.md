@@ -53,7 +53,7 @@ using IHP SG13G2, not just this repo.
 
 ## Target specification
 
-The [target specification](spec/target-spec.md) defines test conditions and lists the evidence needed for each row. [DR-0001](spec/decision-records/DR-0001-target-spec.md) identifies the VIN and VGS provisions proposed for partial ratification. The other targets below remain candidates.
+The [target specification](spec/target-spec.md) defines test conditions and lists the evidence needed for each row. [DR-0001](spec/decision-records/DR-0001-target-spec.md) ratifies the VIN envelope and the stated VGS checks on merge. The other targets below remain proposed candidates.
 
 | Parameter | Target | Stretch |
 |---|---|---|
