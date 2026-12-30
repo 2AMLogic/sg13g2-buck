@@ -53,7 +53,7 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
-from . import HARNESS_VERSION, UPSTREAM_PATTERN
+from . import HARNESS_VERSION, UPSTREAM_PATTERN, commutation
 from .corners import DEFAULT_SUPPLY_TOLERANCE, DEFAULT_TEMPERATURES_C
 from .evidence import BaseExtensions
 from .pdk import Pdk
@@ -1059,6 +1059,11 @@ def render_markdown(record: dict) -> str:
             lines.append(f"- {describe_failure(failure)}")
 
     lines += _stress_section(record)
+    for point in record.get("points", []):
+        report = (point.get("stress") or {}).get("commutation")
+        if report:
+            lines += ["", f"## Commutation edges ({point['corner_id']})", ""]
+            lines += commutation.markdown(report)
 
     if record.get("evidence_dir"):
         lines += ["", "## Raw evidence"]

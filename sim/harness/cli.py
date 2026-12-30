@@ -93,7 +93,7 @@ from .report import (
     write_netlist_snapshot,
     write_record,
 )
-from .runner import NgspiceMissing, absolute_path, ngspice_version, run_grid
+from .runner import DEFAULT_TIMEOUT_S, NgspiceMissing, absolute_path, ngspice_version, run_grid
 from .testbench import discover, freeze, load
 
 SIM_DIR = Path(__file__).resolve().parent.parent
@@ -399,7 +399,8 @@ def _simulate_and_record(
     record could not be written. ``raw_evidence`` (report.load_raw_evidence)
     decides whether the record may carry simulator output."""
     results = run_grid(
-        tb, pdk, points, workdir, jobs=args.jobs, log_dir=log_dir, num_threads=args.num_threads
+        tb, pdk, points, workdir, jobs=args.jobs, log_dir=log_dir, num_threads=args.num_threads,
+        timeout_s=args.timeout,
     )
 
     if record_id is None:
@@ -622,6 +623,8 @@ def build_parser() -> argparse.ArgumentParser:
                             "needs --subset-reason)")
     p_run.add_argument("--jobs", type=_int_at_least(1), default=1)
     p_run.add_argument("--num-threads", type=_int_at_least(0), default=0)
+    p_run.add_argument("--timeout", type=_int_at_least(1), default=DEFAULT_TIMEOUT_S,
+                       help="wall-clock limit per PVT point in seconds (default %(default)s)")
     p_run.add_argument("--workdir", default="",
                        help="parent directory for this run's own scratch workspace "
                             "(default: sim/<slug>/_build/)")

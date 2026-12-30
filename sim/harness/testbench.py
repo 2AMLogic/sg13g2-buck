@@ -225,6 +225,7 @@ MANIFEST_KEYS = (
     "checks",
     "options",
     "evidence",
+    "commutation",
 )
 
 #: Parameter names the harness itself defines per PVT point. Manifest
@@ -418,6 +419,13 @@ def _manifest_params(manifest: dict, path: Path) -> dict:
     return dict(params)
 
 
+def _manifest_commutation(manifest: dict, path: Path) -> dict:
+    value = manifest.get("commutation", {})
+    if not isinstance(value, dict) or ("commutation" in manifest and not value):
+        raise ValueError(f"{path}: 'commutation' must be a non-empty JSON object")
+    return dict(value)
+
+
 #: Axis names accepted by the per-axis sensitivity checks.
 AXES = ("process", "temperature", "supply")
 
@@ -459,6 +467,8 @@ class Testbench:
     checks: dict[str, dict] = field(default_factory=dict)
     options: tuple[str, ...] = ()
     evidence: evidence_mod.BaseExtensions = field(default_factory=evidence_mod.BaseExtensions)
+    #: Switch-pair edge measurements (:mod:`commutation`); empty for none.
+    commutation: dict = field(default_factory=dict)
     #: The exact bytes of ``tb.json`` / the netlist fragment that :func:`load`
     #: parsed and validated. Every hash, snapshot and frozen
     #: copy derives from these, never from a later read of the live files.
@@ -834,6 +844,7 @@ def load(directory: str | Path, extra_keys: tuple[str, ...] = ()) -> Testbench:
         checks=checks,
         options=options,
         evidence=extensions,
+        commutation=_manifest_commutation(manifest, manifest_path),
         manifest_bytes=manifest_bytes,
         netlist_bytes=netlist_bytes,
     )

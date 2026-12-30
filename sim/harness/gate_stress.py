@@ -47,6 +47,7 @@ from __future__ import annotations
 
 import math
 import re
+from array import array
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -311,19 +312,29 @@ def check(found: Sequence[Device], time: Sequence[float],
     return results
 
 
-def read_wave(path: Path, names: Sequence[str]) -> tuple[list[float], dict[str, list[float]]]:
+def read_wave(path: Path, names: Sequence[str]) -> tuple[array, dict[str, array]]:
     """Parse ``wrdata <file> time v(n1) ...``: a (scale, value) column pair
-    per vector, every scale equal to the time value."""
+    per vector, every scale equal to the time value. Read row by row into
+    packed arrays: a switching transient is millions of values."""
+    width = 2 * (len(names) + 1)
+    columns = [array("d") for _ in range(len(names) + 1)]
     try:
-        rows = [[float(t) for t in line.split()]
-                for line in path.read_text().splitlines() if line.strip()]
+        with path.open() as handle:
+            for line in handle:
+                if not line.strip():
+                    continue
+                row = [float(t) for t in line.split()]
+                if len(row) != width or len({row[1], *row[0::2]}) != 1:
+                    raise StressError(f"waveform {path.name} is empty or malformed")
+                for column, value in zip(columns, row[1::2]):
+                    column.append(value)
+    except StressError:
+        raise
     except (OSError, ValueError) as exc:
         raise StressError(f"cannot read waveform {path.name}: {exc}") from exc
-    width = 2 * (len(names) + 1)
-    if not rows or any(len(r) != width or len({r[1], *r[0::2]}) != 1 for r in rows):
+    if not columns[0]:
         raise StressError(f"waveform {path.name} is empty or malformed")
-    return ([r[1] for r in rows],
-            {name: [r[2 * i + 3] for r in rows] for i, name in enumerate(names)})
+    return columns[0], dict(zip(names, columns[1:]))
 
 
 @dataclass(frozen=True)
@@ -337,6 +348,9 @@ class Plan:
     problem: str = ""
     #: Control lines that must run before the analysis.
     save_lines: tuple[str, ...] = ()
+    #: Extra exported vectors, for a consumer of the same waveform
+    #: (:mod:`commutation`).
+    probes: tuple[str, ...] = ()
 
     @property
     def applicable(self) -> bool:
@@ -346,18 +360,25 @@ class Plan:
     def current_names(self) -> tuple[str, ...]:
         return tuple(n for d in self.devices for n in d.junction_vectors())
 
-    def score(self, wave: Path, temp_c: float | None = None) -> dict:
+    def score(self, wave: Path, temp_c: float | None = None,
+              analyze=None, key: str = "") -> dict:
+        """``analyze(time, series)``, when given, reads the same samples and
+        its result lands under ``key``."""
         if self.problem:
             raise StressError(self.problem)
-        time, series = read_wave(wave, (*self.nodes, *self.current_names))
+        time, series = read_wave(wave, (*self.nodes, *self.current_names, *self.probes))
         if time[-1] < self.stop_time_s * (1 - 1e-6):
             raise StressError(f"waveform ends at {time[-1]:g} s, before the "
                               f"planned {self.stop_time_s:g} s")
-        return {"samples": len(time), "duration_s": time[-1],
-                "devices": check(self.devices, time, series, series, temp_c)}
+        report = {"samples": len(time), "duration_s": time[-1],
+                  "devices": check(self.devices, time, series, series, temp_c)}
+        if analyze is not None:
+            report[key] = analyze(time, series)
+        return report
 
 
-def plan(circuit: str, analyses: Sequence[str], options: Sequence[str], wave_name: str) -> Plan:
+def plan(circuit: str, analyses: Sequence[str], options: Sequence[str], wave_name: str,
+         probes=None) -> Plan:
     """Plan the check; ``wave_name`` is a bare file name (``wrdata`` cannot
     quote a path) that ngspice writes into its working directory."""
     try:
@@ -370,9 +391,14 @@ def plan(circuit: str, analyses: Sequence[str], options: Sequence[str], wave_nam
     nodes = tuple(sorted(
         {n for d in found for n in (d.drain, d.gate, d.source, d.bulk)} - set(GROUND)))
     currents = [n for d in found for n in d.junction_vectors()]
-    vectors = " ".join(["time", *(f"v({n})" for n in nodes), *currents])
+    try:
+        extra = tuple(probes(found)) if probes is not None else ()
+    except ValueError as exc:
+        return Plan(problem=str(exc))
+    vectors = " ".join(["time", *(f"v({n})" for n in nodes), *currents, *extra])
     # One 'save' per device keeps the lines short; 'all' keeps the node
     # voltages and branch currents the measurements use.
-    save = ("save all", *(f"save {' '.join(d.junction_vectors())}" for d in found))
+    save = ("save all", *(f"save {' '.join(d.junction_vectors())}" for d in found),
+            *(f"save {v}" for v in extra if v.startswith("@")))
     return Plan(found, nodes, ("setplot tran1", f"wrdata {wave_name} {vectors}"), stop,
-                save_lines=save)
+                save_lines=save, probes=extra)
