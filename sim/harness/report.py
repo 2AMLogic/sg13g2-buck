@@ -659,6 +659,39 @@ def matrix_conformance(tb: Testbench, points) -> dict:
     return {"full": not missing, "missing": missing, "coverage": coverage}
 
 
+def stress_failures(results: list[PointResult]) -> list[dict]:
+    """One failure per device over its gate-to-source limit at any sample of
+    any completed point (:mod:`gate_stress`)."""
+    return [
+        {"measurement": f"|VGS| of {d['device']} ({d['model']})", "kind": "max",
+         "limit": d["limit_v"], "value": d["peak_v"], "at": r.point.corner_id}
+        for r in results if r.stress is not None
+        for d in r.stress["devices"] if d["violation"]
+    ]
+
+
+def _stress_section(record: dict) -> list[str]:
+    scored = [p for p in record.get("points", []) if p.get("stress")]
+    if not scored:
+        return []
+    worst: dict[str, dict] = {}
+    violations = 0
+    for point in scored:
+        for device in point["stress"]["devices"]:
+            violations += bool(device["violation"])
+            held = worst.get(device["device"])
+            if held is None or not device["peak_v"] <= held["peak_v"]:
+                worst[device["device"]] = dict(device, at=point["corner_id"])
+    return [
+        "", "## Gate stress (|V(G) - V(S)| at every sampled instant)",
+        f"{violations} violation(s) over {len(scored)} scored point(s). "
+        "VGD, VDS and body-diode bias are not checked.",
+        *(f"- `{name}` ({d['model']}): peak {_fmt(d['peak_v'])} V at t = {_fmt(d['time_s'])} s "
+          f"(@{d['at']}), limit {_fmt(d['limit_v'])} V" + (" **VIOLATION**" if d["violation"] else "")
+          for name, d in worst.items()),
+    ]
+
+
 def analyze_results(
     tb: Testbench,
     points,
@@ -680,6 +713,7 @@ def analyze_results(
     failures = evaluate_checks(
         tb.checks, results, summary, sensitivity, allow_unswept_axes=allow_unswept_axes
     )
+    failures += stress_failures(results)
     # Reconcile before any verdict: limit checks skip absent points, so a
     # short/duplicated/foreign result list would otherwise pass vacuously.
     reconciliation = reconcile_results(points, results)
@@ -994,6 +1028,8 @@ def render_markdown(record: dict) -> str:
         lines.append("**FAIL**")
         for failure in failures:
             lines.append(f"- {describe_failure(failure)}")
+
+    lines += _stress_section(record)
 
     if record.get("evidence_dir"):
         lines += ["", "## Raw evidence"]

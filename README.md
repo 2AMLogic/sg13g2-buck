@@ -33,7 +33,7 @@ Design stage: spec
 **Just opened, specification phase.** Nothing is designed yet, nothing has been
 taped out, and nothing has been measured.
 
-**What does not exist yet:** no schematic, no testbench, no simulation, no layout. `sim/harness/` is generic code that has not run this PDK's models yet (issue #2).
+**What does not exist yet:** no schematic, no converter testbench or simulation, no layout. `sim/` holds only a [model smoke bench](sim/README.md) showing that the SG13G2 HV/LV MOS and MiM models run through `sim/harness/`, with a gate-to-source stress check.
 
 **Not being built yet, and what it waits on:**
 
