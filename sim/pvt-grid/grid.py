@@ -77,6 +77,8 @@ def planned(case: dict, text: str):
     analyses = [f"tran 1n {STOP * 1e6:.4f}u 0 {case['max_step_ns']:g}n"]
     spec = {**json.loads((screen.NOMINAL / "tb.json").read_text())["commutation"],
             "settled_from_s": SETTLED, "command_threshold_v": case["vdd12"] / 2}
+    # Later .options lines override the testbench's, so a retry states only what differs.
+    tb.options = [*tb.options, *case.get("solver_options", ())]
     plan = gate_stress.plan(
         text, analyses, tb.options, "wave.raw",
         probes=lambda found: tuple(dict.fromkeys(
@@ -268,6 +270,8 @@ def main() -> int:
         p.add_argument("--keep-wave", action="store_true")
         p.add_argument("--max-step-ns", type=float, default=1.0,
                        help="retries of a failed start use a finer step")
+        p.add_argument("--option", action="append", default=[], metavar="KEY=VALUE",
+                       help="extra .options for a tuple that does not converge; recorded in the case")
         p.add_argument("--ngspice-timeout-s", type=int, default=3000)
     args = parser.parse_args()
     if args.command == "list":
@@ -277,6 +281,8 @@ def main() -> int:
     outdir = args.outdir.resolve()
     outdir.mkdir(parents=True, exist_ok=True)
     case = {**make_case(args.id), "max_step_ns": args.max_step_ns}
+    if args.option:
+        case["solver_options"] = args.option
     pdk = find_pdk()
     deck = write_deck(case, outdir)
     out = {"case": case, "deck_sha256": hashlib.sha256(deck.read_bytes()).hexdigest(),

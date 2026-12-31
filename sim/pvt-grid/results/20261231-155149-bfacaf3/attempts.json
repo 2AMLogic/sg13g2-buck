@@ -1,0 +1,74 @@
+[
+ {
+  "case": "fs_m40_v300_i0",
+  "options": [
+   "method=trap"
+  ],
+  "outcome": "ran",
+  "job": "rs-20261231T150750Z-cf3ea53e-c18c09a9ca9e681b092fe0d3581946c3-s00",
+  "state": "done",
+  "wall_s": 1326,
+  "instance_type": "m6i.4xlarge",
+  "image_id": "ami-00f5f0a43cd344b55"
+ },
+ {
+  "case": "fs_m40_v300_i0",
+  "options": [
+   "reltol=3e-4"
+  ],
+  "outcome": "ran",
+  "job": "rs-20261231T150750Z-cf3ea53e-c18c09a9ca9e681b092fe0d3581946c3-s01",
+  "state": "done",
+  "wall_s": 1229,
+  "instance_type": "m6i.4xlarge",
+  "image_id": "ami-00f5f0a43cd344b55"
+ },
+ {
+  "case": "sf_p27_v300_i0",
+  "options": [
+   "method=trap"
+  ],
+  "outcome": "non-convergence at 182.704 us",
+  "job": "rs-20261231T150750Z-cf3ea53e-c18c09a9ca9e681b092fe0d3581946c3-s02",
+  "state": "done",
+  "wall_s": 698,
+  "instance_type": "m6i.4xlarge",
+  "image_id": "ami-00f5f0a43cd344b55"
+ },
+ {
+  "case": "sf_p27_v300_i0",
+  "options": [
+   "reltol=3e-4"
+  ],
+  "outcome": "ran",
+  "job": "rs-20261231T150750Z-cf3ea53e-c18c09a9ca9e681b092fe0d3581946c3-s03",
+  "state": "done",
+  "wall_s": 1174,
+  "instance_type": "c6i.4xlarge",
+  "image_id": "ami-00f5f0a43cd344b55"
+ },
+ {
+  "case": "ss_m40_v315_i100",
+  "options": [
+   "method=trap"
+  ],
+  "outcome": "ran",
+  "job": "rs-20261231T150750Z-cf3ea53e-c18c09a9ca9e681b092fe0d3581946c3-s04",
+  "state": "done",
+  "wall_s": 1459,
+  "instance_type": "m6i.4xlarge",
+  "image_id": "ami-00f5f0a43cd344b55"
+ },
+ {
+  "case": "ss_m40_v315_i100",
+  "options": [
+   "reltol=3e-4"
+  ],
+  "outcome": "ran",
+  "job": "rs-20261231T150750Z-cf3ea53e-c18c09a9ca9e681b092fe0d3581946c3-s05",
+  "state": "done",
+  "wall_s": 1398,
+  "instance_type": "m6i.4xlarge",
+  "image_id": "ami-00f5f0a43cd344b55"
+ }
+]

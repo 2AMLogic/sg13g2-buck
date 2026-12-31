@@ -3,11 +3,13 @@
 
     grid_report.py pack RESULTS RUNDIR [RETRYDIR]   # **/<id>.json -> cases.json.gz, traces
     grid_report.py convergence RESULTS RUNDIR...    # finer-step repeats against cases.json.gz
+    grid_report.py merge RESULTS BASE OPTIONS... RUNDIR  # BASE plus option retries of its failures
     grid_report.py tables RESULTS          # markdown: coverage, VIN, stress, edges, loss
 """
 
 from __future__ import annotations
 
+import argparse
 import gzip
 import json
 import shutil
@@ -57,6 +59,85 @@ def pack(results: Path, rundir: Path, retrydir: Path | None = None) -> None:
     with gzip.open(results / "cases.json.gz", "wt", compresslevel=9) as handle:
         json.dump(cases, handle, separators=(",", ":"))
     print(f"{len(cases)} of {len(grid.GRID)} cases packed")
+
+
+def merge(results: Path, base: Path, option: str | list[str], rundir: Path) -> None:
+    """Replace failures at the exact ordered solver options, retaining the full
+    previous outcome and all retry batches, including controls."""
+    options = [option] if isinstance(option, str) else option
+    if not options:
+        raise ValueError("at least one solver option is required")
+    if base.resolve() in results.resolve().parents:
+        raise ValueError("choose a merge destination outside the base evidence directory")
+    cases = load(base)
+    retries = []
+    archive = base / "retries.json.gz"
+    if archive.exists():
+        with gzip.open(archive, "rt") as handle:
+            retries = json.load(handle)
+
+    # A selected retry appears in both archives. Keep its existing trace path,
+    # including any earlier failed attempt that produced a partial trace.
+    traces = {}
+    for run in [*cases.values(), *retries]:
+        while run:
+            if "trace" in run:
+                path = trace_file(run)
+                traces[path] = base / "currents" / path
+            run = run.get("previous_attempt")
+
+    runs = {f: json.loads(f.read_text()) for f in sorted(rundir.rglob("*.json"))
+            if f.stem in grid.GRID}
+    selected = set()
+    for name, old in cases.items():
+        if "failed" not in old:
+            continue
+        chosen = [f for f, r in runs.items() if r["case"]["id"] == name
+                  and r["case"].get("solver_options") == options]
+        if len(chosen) != 1:
+            raise SystemExit(f"{name}: {len(chosen)} retries at {' '.join(options)}")
+        path, = chosen
+        selected.add(path)
+        # Keep the flat solver settings alongside the full case for readers
+        # of the original attempt summary.
+        cases[name] = {**runs[path], "previous_attempt": {
+            **old, "max_step_ns": old["case"]["max_step_ns"],
+            "solver_options": old["case"].get("solver_options", [])}}
+
+    for index, (f, run) in enumerate(runs.items(), start=len(retries)):
+        if "trace" in run:
+            path = trace_file(run)
+            # Keep the canonical name when available. Controls and repeated
+            # attempts can have the same filename as an inherited trace.
+            dest = path if f in selected and path not in traces else Path("retries") / str(index) / path
+            if dest in traces:
+                raise ValueError(f"conflicting trace destination: {dest}")
+            traces[dest] = f.parent / path
+            run["trace"]["file"] = dest.as_posix()
+        retries.append(run)
+
+    results.mkdir(parents=True, exist_ok=False)
+    try:
+        for path, source in traces.items():
+            target = results / "currents" / path
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(source, target)
+        for filename, data in (("retries.json.gz", retries), ("cases.json.gz", cases)):
+            pending = results / (filename + ".tmp")
+            with gzip.open(pending, "wt", compresslevel=9) as handle:
+                json.dump(data, handle, separators=(",", ":"))
+            pending.replace(results / filename)
+    except BaseException:
+        # Only this invocation owns the freshly reserved directory.
+        shutil.rmtree(results)
+        raise
+
+
+def trace_file(result: dict) -> Path:
+    path = Path(result["trace"]["file"])
+    if path.is_absolute() or ".." in path.parts or not path.name:
+        raise ValueError(f"expected a relative trace filename, got {path}")
+    return path
 
 
 def measures(r: dict) -> dict:
@@ -311,6 +392,17 @@ def main() -> None:
     command, *args = sys.argv[1:]
     if command == "pack":
         pack(*map(Path, args))
+    elif command == "merge":
+        parser = argparse.ArgumentParser(prog="grid_report.py merge")
+        parser.add_argument("results", type=Path)
+        parser.add_argument("base", type=Path)
+        parser.add_argument("options", nargs="*", metavar="KEY=VALUE")
+        parser.add_argument("rundir", type=Path)
+        parser.add_argument("--option", action="append", metavar="KEY=VALUE")
+        batch = parser.parse_intermixed_args(args)
+        if bool(batch.options) == bool(batch.option):
+            parser.error("supply solver options as positional values or repeated --option flags")
+        merge(batch.results, batch.base, batch.option or batch.options, batch.rundir)
     elif command == "convergence":
         convergence(*map(Path, args))
     else:
