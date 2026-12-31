@@ -3,7 +3,8 @@
 
     grid.py list                          # the 135 case ids
     grid.py run ID OUTDIR [--keep-wave]   # deck, ngspice, score; drops the waveform
-    grid.py score ID WAVE OUTDIR          # score an existing waveform
+    grid.py score ID WAVE OUTDIR          # score an existing deterministic waveform
+    grid.py run ID OUTDIR --mismatch-seed K  # one milestone C sample, in its own directory
 
 ``run`` is what one batch job executes (see README.md). The raw waveform is
 about 3 GB per case, so it is scored where it is made: each case leaves
