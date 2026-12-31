@@ -23,7 +23,7 @@ Every SG13G2 MOSFET in a testbench is found from its netlist and monitored at ev
 
 [`nominal-switching/`](nominal-switching/README.md) exercises the [switch stage and drivers](../design/) in a package, filter and load fixture at a 3.00 V source setting, nominal 100 mA, 2.0 MHz, TT, 27 C. The open-loop bench compares the mean output over 255–305 µs (100 periods) with 205–305 µs (200 periods). The difference must be below 0.36 mV. It monitors all 40 MOSFETs from power-up through 305.045 µs and measures [both commutations](harness/commutation.py) each cycle after enable. The [records](nominal-switching/records/) link to the frozen inputs and logs.
 
-From `sim/`, allow one core, 16 GB of RAM and 4 GB for the binary waveform. The harness stores the waveform beside the edge CSV under `nominal-switching/corners/<record-id>/`. Git ignores the waveform.
+From `sim/`, allow one core, 24 GB of RAM and 4 GB for the binary waveform. The 305 µs solver process reached 16.1 GiB of resident memory plus swap on the reference host. The harness stores the waveform beside the edge CSV under `nominal-switching/corners/<record-id>/`. Git ignores the waveform.
 
 ```
 python3 nominal-switching/testbench/make_testbench.py   # only after editing design/ or the stimulus

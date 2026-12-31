@@ -8,6 +8,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "sizing-screen"))
 
 import cases  # noqa: E402
+import nominal_loss  # noqa: E402
 import screen  # noqa: E402
 import startup  # noqa: E402
 from harness import gate_stress  # noqa: E402
@@ -51,3 +52,19 @@ def test_startup_circuit_is_the_full_bench_at_the_selected_point():
     tb, plan = startup.planned(text)
     assert plan.stop_time_s == pytest.approx(225.045e-6)
     assert tb.commutation["settled_from_s"] == pytest.approx(125e-6)
+
+
+def test_nominal_channel_power_counts_reverse_ls_and_forward_hs_with_their_signs():
+    devices = gate_stress.devices(screen.bench.DESIGN.read_text())
+    series = {"sw": [-0.1, -0.1, 2.9], "vin": [3.0] * 3, "pgnd": [0.0] * 3,
+              "ghs": [3.0, 3.0, 0.6], "gls": [0.0] * 3}
+    for dev in devices:
+        if dev.name not in ("xhs", "xls"):
+            continue
+        hs = dev.name == "xhs"
+        series[screen.commutation._op(dev, "ids")] = [0.0, 0.0, 2.0] if hs else [1.0, 1.0, 0.0]
+        series[screen.commutation._op(dev, "sdint")] = [1.0] * 3 if hs else [-1.0, -1.0, 1.0]
+        series[screen.commutation._op(dev, "vth")] = [0.5] * 3
+    # Watts at the three samples are 0.1, 0.1 and 0.2. Both drives are off at the first two.
+    total, both_off = nominal_loss.channel_power([0.0, 1.0, 2.0], series, devices, 0.0, 2.0)
+    assert (total, both_off) == pytest.approx((0.125, 0.075))

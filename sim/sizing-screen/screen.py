@@ -191,42 +191,22 @@ def mean(t, x, a, b) -> float:
     return commutation._integral(ts, xs) / (b - a)
 
 
-def score_case(case: dict, wave: Path) -> dict:
-    text = circuit(case)
-    _, _, plan = planned(case, text)
-    spec = commutation_spec(case)
-    held = {}
-
-    def analyze(time, series):
-        held.update(time=time, series=series)
-        return commutation.analyze(spec, plan.devices, time, series)
-
-    report = plan.score(wave, case["temp_c"], analyze, "commutation")
-    t, s = held["time"], held["series"]
-    a, b = measure_from(), measure_from() + MEASURED * PERIOD
-    n = len(t)
-
+def switch_losses(t, series, devices, a, b, *, hs_drive_v, ls_drive_v):
+    """Channel conduction, gate charge and reverse-conduction power over [a, b]."""
     def v(node):
-        return s[node] if node in s else s[f"v({node})"]
+        return series[node] if node in series else series[f"v({node})"]
 
-    i_l = s["i(vmil)"]
-    p_in = mean(t, [-x * y for x, y in zip(s["v(src)"], s["i(vin)"])], a, b)
-    p_out = mean(t, [x * y for x, y in zip(v("psw"), i_l)], a, b)
-    bias = {}
-    for meter, rail in BIAS.items():
-        amps = mean(t, s[f"i({meter})"], a, b)
-        bias[rail] = {"i_a": amps, "p_rail_w": abs(amps) * case[rail]}
-    p_bias = sum(x["p_rail_w"] for x in bias.values())
-
-    devices = {d.name: d for d in plan.devices}
+    devices = {d.name: d for d in devices}
+    i_l = series["i(vmil)"]
+    n = len(t)
     switches = {}
     for key, name, gate_d, rg in (("hs", "xhs", "ghd", 10.0), ("ls", "xls", "gld", 20.0)):
         dev = devices[name]
         sign = 1 if "nmos" in dev.model else -1
-        ids, sdint, vth = (s[commutation._op(dev, w)] for w in ("ids", "sdint", "vth"))
+        ids, sdint = (series[commutation._op(dev, w)] for w in ("ids", "sdint"))
         d, g, src = v(dev.drain), v(dev.gate), v(dev.source)
         # Channel fully on: gate within 10 % of its rail, past the edge.
-        rail = case["vneg"] if key == "hs" else case["vdrv"]
+        rail = hs_drive_v if key == "hs" else ls_drive_v
         on = [sign * (g[k] - src[k]) > 0.9 * rail and abs(d[k] - src[k]) < 0.5 for k in range(n)]
         i_ch = [sdint[k] * ids[k] for k in range(n)]
         loss = [abs((d[k] - src[k]) * i_ch[k]) if on[k] else 0.0 for k in range(n)]
@@ -242,7 +222,7 @@ def score_case(case: dict, wave: Path) -> dict:
             "gate_charge_c": max(mean(t, charge, a, b), mean(t, other, a, b)) * PERIOD,
         }
     # Both gates below threshold and SW outside the rails: reverse conduction.
-    vth = {name: s[commutation._op(devices[name], "vth")] for name in ("xhs", "xls")}
+    vth = {name: series[commutation._op(devices[name], "vth")] for name in ("xhs", "xls")}
     hs, ls = devices["xhs"], devices["xls"]
     dead = []
     for k in range(n):
@@ -253,6 +233,37 @@ def score_case(case: dict, wave: Path) -> dict:
         dead.append(max(below, 0.0) * max(i_l[k], 0.0) + max(above, 0.0) * max(-i_l[k], 0.0)
                     if off else 0.0)
     p_dead = mean(t, dead, a, b)
+    return switches, p_dead
+
+
+def score_case(case: dict, wave: Path) -> dict:
+    text = circuit(case)
+    _, _, plan = planned(case, text)
+    spec = commutation_spec(case)
+    held = {}
+
+    def analyze(time, series):
+        held.update(time=time, series=series)
+        return commutation.analyze(spec, plan.devices, time, series)
+
+    report = plan.score(wave, case["temp_c"], analyze, "commutation")
+    t, s = held["time"], held["series"]
+    a, b = measure_from(), measure_from() + MEASURED * PERIOD
+
+    def v(node):
+        return s[node] if node in s else s[f"v({node})"]
+
+    i_l = s["i(vmil)"]
+    p_in = mean(t, [-x * y for x, y in zip(s["v(src)"], s["i(vin)"])], a, b)
+    p_out = mean(t, [x * y for x, y in zip(v("psw"), i_l)], a, b)
+    bias = {}
+    for meter, rail in BIAS.items():
+        amps = mean(t, s[f"i({meter})"], a, b)
+        bias[rail] = {"i_a": amps, "p_rail_w": abs(amps) * case[rail]}
+    p_bias = sum(x["p_rail_w"] for x in bias.values())
+
+    switches, p_dead = switch_losses(t, s, plan.devices, a, b,
+                                     hs_drive_v=case["vneg"], ls_drive_v=case["vdrv"])
     p_cond = switches["hs"]["p_cond_w"] + switches["ls"]["p_cond_w"]
     p_loss = p_in + p_bias - p_out
     p_dcr = DCR * (case["load_a"] ** 2 + ripple_a(case) ** 2 / 12)
@@ -292,7 +303,7 @@ def score_case(case: dict, wave: Path) -> dict:
     half = (a + b) / 2
     pin_series = [-x * y for x, y in zip(s["v(src)"], s["i(vin)"])]
     return {
-        "case": case, "samples": n,
+        "case": case, "samples": len(t),
         "vout_equiv_v": vsw - DCR * case["load_a"],
         "vin_pins_v": [min(vpins), max(vpins)],
         "p_in_w": p_in, "p_out_sw_w": p_out, "p_bias_w": p_bias, "bias": bias,

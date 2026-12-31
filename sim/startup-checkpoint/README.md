@@ -19,7 +19,7 @@ A short run ends 37 us after the soft start. Its "late" window is the last 20 us
 
 ## Reproduce
 
-From `sim/`, point `PDK_ROOT` and `PDK` at IHP-Open-PDK 0.3.0 with the compiled OSDI models. These six IDs complete the set started in PR #14. Use a new results directory for each run.
+From `sim/`, point `PDK_ROOT` and `PDK` at IHP-Open-PDK 0.3.0 with the compiled OSDI models. These six IDs complete the set started in PR #14. Use a new results directory for each run. A fleet host needs its usual submit profile and `KLT_BATCH_PROVISION_SCRIPT` pointing to `2am/infra/aws/batch-fleet-provision.sh`.
 
 ```sh
 run="$PWD/startup-checkpoint/_build/completion"

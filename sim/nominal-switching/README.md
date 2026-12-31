@@ -9,6 +9,12 @@ python3 -m harness.cli run nominal-switching --num-threads 1 --timeout 4800 \
     --subset-reason "Milestone B selected timing and geometry, nominal point only"
 ```
 
+The recorded run reached 1.198933 V mean output and drew 99.911 mA at the load. Doubling the window changed the mean by 0.002 mV. Input from VIN and the four bias rails totaled 127.356 mW, with 119.787 mW delivered to the load. The [reference loss breakdown](../startup-checkpoint/records/20261231-092633-1b703ab.md#full-filter-nominal-reference) uses the frozen testbench, its log and the retained local waveform. To reproduce it after a new run, substitute its ID for `<run>`.
+
+```sh
+python3 sizing-screen/nominal_loss.py "nominal-switching/corners/<run>/tt_27c_3.00v.wave"
+```
+
 ## Milestone A baseline
 
 One open-loop point: TT, 27 C, 3.00 V delivered VIN, 12 ohm load, 2.0 MHz. It is **not** a sized design, a PVT characterization or an SOA qualification.
