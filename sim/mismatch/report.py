@@ -76,11 +76,13 @@ def samples(controls, roots):
             contents = deck.read_bytes()
             if hashlib.sha256(contents).hexdigest() != run["deck_sha256"]:
                 raise ValueError(f"{deck}: deck hash differs from the run")
-            if (expected_circuit(name) not in contents
-                    or f".options seed={seed}".encode() not in contents.splitlines()):
+            lines = contents.splitlines()
+            seed_cards = [line for line in lines if line.startswith(b".options seed=")]
+            if expected_circuit(name) not in contents or seed_cards != [f".options seed={seed}".encode()]:
                 raise ValueError(f"{deck}: circuit or seed differs from the requested sample")
-            expected = grid.mos_mismatch(grid.CORNERS[case["corner"]]).sections
-            if run["device_order"] != order or run["sections"] != list(expected):
+            mos, cap = grid.mos_mismatch(grid.CORNERS[case["corner"]]).sections
+            sections = [line.rsplit(maxsplit=1)[-1].decode() for line in lines if line.startswith(b".lib ")]
+            if run["device_order"] != order or run["sections"] != [mos, cap] or sections != [mos, mos, cap]:
                 raise ValueError(f"{path}: model sections or device order differ")
             if any(run[k] != controls[k] for k in ("pdk_version", "ngspice", "osdi_sha256")):
                 raise ValueError(f"{path}: toolchain differs from the live-model control")
