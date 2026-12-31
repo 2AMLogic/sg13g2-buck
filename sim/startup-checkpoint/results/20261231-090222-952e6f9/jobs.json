@@ -1,0 +1,24 @@
+{
+ "batch1": {
+  "job_id": "klt-sim-52ac3340f9db",
+  "units": 22,
+  "note": "16 ran, 6 stopped 'timestep too small'"
+ },
+ "retries": {
+  "job_id": "klt-sim-e8d292304d9f",
+  "units": 6,
+  "note": "2 ran, 4 (0.5 ns step) stopped 'timestep too small'"
+ },
+ "both": {
+  "job_id": "klt-sim-193d3563fcc1",
+  "units": 11,
+  "note": "5 ran, 6 killed (exit -9), no result"
+ },
+ "resubmit": {
+  "job_id": "klt-sim-22d1ef77e9c4",
+  "units": 6,
+  "note": "cancelled while pending, no result"
+ },
+ "engine": "ngspice 47",
+ "pdk": "IHP-Open-PDK 0.3.0"
+}

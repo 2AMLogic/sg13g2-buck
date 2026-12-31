@@ -35,6 +35,8 @@ The `gear` integration and tight tolerances in `tb.json` are needed for converge
 
 [`sizing-screen/`](sizing-screen/README.md): periodic-steady-state sweeps of switch width and dead time, the PVT/load grid and bias extremes at the selected setting, and one start-up from zero. It is a screen, not the milestone B qualification.
 
+[`startup-checkpoint/`](startup-checkpoint/README.md): full-filter start-up from zero at line, load, PVT and bias extremes, to choose dead time and soft-start length. Partial: see its record.
+
 [`body-diode/`](body-diode/testbench/tb.json): imposed drain excursions that check the junction current the monitors read from the model against a series bulk ammeter. Not a commutation simulation.
 
 [`smoke/`](smoke/testbench/tb.json): one HV and one LV MOSFET of each polarity and a `cap_cmim`, showing the models load and simulate. Its supplies are bench supplies (2.5 V for HV, 1.2 V for LV), not `VIN`, and it says nothing about the converter.
