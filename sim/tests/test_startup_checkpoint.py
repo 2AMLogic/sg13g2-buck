@@ -38,3 +38,14 @@ def test_no_load_and_grid_duty():
     case = checkpoint.make_case("hi0-base")
     assert "Rload vout 0 1meg" in cards(checkpoint.circuit(case))
     assert case["duty"] == checkpoint.grid_duty("tt", 27.0, 3.15, 0.0)
+
+
+def test_selected_geometry_and_command_schedule_reach_the_nominal_bench():
+    case = checkpoint.make_case("nom-both")
+    drive = checkpoint.bench.Stimulus()
+    assert (drive.hs_to_ls_s * 1e9, drive.ls_to_hs_s * 1e9, drive.soft_s * 1e6,
+            drive.duty) == pytest.approx((case["dt_hl_ns"], case["dt_lh_ns"],
+                                          case["soft_us"], case["duty"]))
+    stage = checkpoint.bench.DESIGN.read_text().strip()
+    assert stage in checkpoint.circuit(case)
+    assert stage in checkpoint.bench.fragment()
