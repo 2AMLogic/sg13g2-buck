@@ -35,3 +35,22 @@ def test_a_retry_keeps_the_first_outcome(tmp_path):
     assert "failed" not in packed
     assert packed["first_attempt"]["failed"] == "timestep"
     assert packed["first_attempt"]["max_step_ns"] == 1.0
+
+
+def test_an_option_retry_replaces_only_failures_and_keeps_history(tmp_path):
+    bad, good = "tt_p27_v300_i0", "tt_p27_v300_i100"
+    base = tmp_path / "base"
+    base.mkdir()
+    with gzip.open(base / "cases.json.gz", "wt") as handle:
+        json.dump({bad: {"failed": "timestep", "case": {"max_step_ns": 0.5}},
+                   good: {"case": {"max_step_ns": 1.0}}}, handle)
+    for shard, (name, option) in enumerate([(bad, "reltol=3e-4"), (bad, "method=trap"),
+                                            (good, "reltol=3e-4")]):
+        (tmp_path / "run" / str(shard)).mkdir(parents=True)
+        (tmp_path / "run" / str(shard) / f"{name}.json").write_text(
+            json.dumps({"case": {"id": name, "solver_options": [option]}}))
+    grid_report.merge(tmp_path / "out", base, "reltol=3e-4", tmp_path / "run")
+    merged = grid_report.load(tmp_path / "out")
+    assert merged[bad]["previous_attempt"]["failed"] == "timestep"
+    assert merged[good] == {"case": {"max_step_ns": 1.0}}
+    assert grid_report.load(base)[bad]["failed"] == "timestep"

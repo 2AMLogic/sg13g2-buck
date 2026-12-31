@@ -3,6 +3,7 @@
 
     grid_report.py pack RESULTS RUNDIR [RETRYDIR]   # **/<id>.json -> cases.json.gz, traces
     grid_report.py convergence RESULTS RUNDIR...    # finer-step repeats against cases.json.gz
+    grid_report.py merge RESULTS BASE OPTION RUNDIR  # BASE plus option retries of its failures
     grid_report.py tables RESULTS          # markdown: coverage, VIN, stress, edges, loss
 """
 
@@ -57,6 +58,31 @@ def pack(results: Path, rundir: Path, retrydir: Path | None = None) -> None:
     with gzip.open(results / "cases.json.gz", "wt", compresslevel=9) as handle:
         json.dump(cases, handle, separators=(",", ":"))
     print(f"{len(cases)} of {len(grid.GRID)} cases packed")
+
+
+def merge(results: Path, base: Path, option: str, rundir: Path) -> None:
+    """All tuples of ``base``, with each failed one replaced by its retry at the
+    solver ``option``. Every run of those tuples is kept in ``retries.json.gz``
+    and the outcome being replaced under ``previous_attempt``. ``base`` is not
+    touched."""
+    cases = load(base)
+    runs = [json.loads(f.read_text()) for f in sorted(rundir.rglob("*.json"))
+            if f.stem in grid.GRID]
+    for name, old in cases.items():
+        if "failed" not in old:
+            continue
+        chosen = [r for r in runs if r["case"]["id"] == name
+                  and r["case"].get("solver_options") == [option]]
+        if len(chosen) != 1:
+            raise SystemExit(f"{name}: {len(chosen)} retries at {option}")
+        cases[name] = {**chosen[0], "previous_attempt": {
+            **{k: old.get(k) for k in ("failed", "aborted_at_s", "deck_sha256",
+                                       "source_commit", "first_attempt")},
+            "max_step_ns": old["case"]["max_step_ns"]}}
+    results.mkdir(parents=True, exist_ok=True)
+    for filename, data in (("cases.json.gz", cases), ("retries.json.gz", runs)):
+        with gzip.open(results / filename, "wt", compresslevel=9) as handle:
+            json.dump(data, handle, separators=(",", ":"))
 
 
 def measures(r: dict) -> dict:
@@ -311,6 +337,8 @@ def main() -> None:
     command, *args = sys.argv[1:]
     if command == "pack":
         pack(*map(Path, args))
+    elif command == "merge":
+        merge(Path(args[0]), Path(args[1]), args[2], Path(args[3]))
     elif command == "convergence":
         convergence(*map(Path, args))
     else:
