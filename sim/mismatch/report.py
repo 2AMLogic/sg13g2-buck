@@ -51,7 +51,7 @@ def grade(run):
 @cache
 def expected_circuit(name):
     """B's selected circuit, full filter and PWL stimulus for this tuple."""
-    return grid.checkpoint.circuit(grid.make_case(name)).encode()
+    return grid.checkpoint.circuit(grid.selected_cases()[name]).encode()
 
 
 def samples(controls, roots):

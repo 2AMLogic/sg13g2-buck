@@ -26,6 +26,7 @@ import resource
 import subprocess
 import sys
 import time as clock
+from functools import cache
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -72,14 +73,18 @@ def make_case(name: str) -> dict:
             "soft_us": 120.0, "stop_s": STOP, "max_step_ns": 1.0, **BIAS_NOMINAL}
 
 
+@cache
+def selected_cases() -> dict:
+    """B's completed results include the actual duty, timestep and retry options."""
+    record = HERE / "results" / "20261231-155149-bfacaf3" / "cases.json.gz"
+    with gzip.open(record, "rt") as handle:
+        return {name: result["case"] for name, result in json.load(handle).items()}
+
+
 def mismatch_case(name: str, seed: int) -> dict:
     if type(seed) is not int or not 1 <= seed <= 200:
         raise ValueError("mismatch seed must be an integer from 1 through 200")
-    case = make_case(name)
-    # B's final grid used a different reltol on exactly these two tuples.
-    if name in ("fs_m40_v300_i0", "sf_p27_v300_i0"):
-        case["solver_options"] = ["reltol=3e-4"]
-    return {**case, "tuple_id": name, "id": f"{name}-s{seed:03}", "seed": seed}
+    return {**selected_cases()[name], "tuple_id": name, "id": f"{name}-s{seed:03}", "seed": seed}
 
 
 def planned(case: dict, text: str):
@@ -288,7 +293,7 @@ def main() -> int:
                            help="run one milestone C sample in a fresh seed-specific directory")
         p.add_argument("outdir", type=Path)
         p.add_argument("--keep-wave", action="store_true")
-        p.add_argument("--max-step-ns", type=float, default=1.0,
+        p.add_argument("--max-step-ns", type=float,
                        help="retries of a failed start use a finer step")
         p.add_argument("--option", action="append", default=[], metavar="KEY=VALUE",
                        help="extra .options for a tuple that does not converge; recorded in the case")
@@ -301,12 +306,14 @@ def main() -> int:
     outdir = args.outdir.resolve()
     seed = getattr(args, "mismatch_seed", None)
     if seed is None:
-        case = {**make_case(args.id), "max_step_ns": args.max_step_ns}
+        case = make_case(args.id)
+        if args.max_step_ns is not None:
+            case["max_step_ns"] = args.max_step_ns
         if args.option:
             case["solver_options"] = args.option
         outdir.mkdir(parents=True, exist_ok=True)
     else:
-        if not 1 <= seed <= 200 or args.option or args.max_step_ns != 1.0:
+        if not 1 <= seed <= 200 or args.option or args.max_step_ns is not None:
             parser.error("use seeds 1..200 with the selected grid solver settings")
         case = mismatch_case(args.id, seed)
         outdir = outdir / case["id"]

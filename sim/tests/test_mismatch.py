@@ -38,13 +38,16 @@ def controls():
             "ngspice": "ngspice-47"}
 
 
-@pytest.mark.parametrize("name", [NOMINAL, "fs_m40_v300_i0", "ff_p125_v315_i250"])
+@pytest.mark.parametrize("name", [NOMINAL, "fs_m40_v300_i0", "ff_p125_v315_i250", "tt_p27_v300_i0"])
 def test_deck_changes_only_mos_sections_seed_and_selected_retry(name, tmp_path, fake_pdk):
     base = grid.make_case(name)
     chosen = grid.mismatch_case(name, 200)
     if name == "fs_m40_v300_i0":
         assert chosen["solver_options"] == ["reltol=3e-4"]
         base["solver_options"] = chosen["solver_options"]
+    if name == "tt_p27_v300_i0":
+        assert chosen["max_step_ns"] == 0.5
+        base["max_step_ns"] = 0.5
     original = grid.write_deck(base, tmp_path).read_text()
     sampled = grid.write_deck(chosen, tmp_path).read_text()
     mos = "mos_" + base["corner"]
