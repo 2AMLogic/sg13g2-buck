@@ -150,7 +150,7 @@ def write_decks(outdir: Path, names: list[str]) -> None:
     (outdir / "request.json").write_text(json.dumps({
         "backend": "batch", "models": {"pdk": pdk.variant}, "decks": decks,
         "batch": {"job_timeout_s": 3600},
-        "options": {"threads_per_worker": 1, "mem_per_worker_mb": 4000, "max_workers": 6},
+        "options": {"threads_per_worker": 1, "mem_per_worker_mb": 16000, "max_workers": 3},
     }, indent=1) + "\n")
     print(f"{len(decks)} decks in {outdir}")
 

@@ -1,6 +1,6 @@
 # Nominal switching bench
 
-The live bench exercises the selected milestone B stage at TT, 27 °C, a 3.00 V source setting and a 12 Ω load. At 2 MHz it ramps the duty from 0.06 to 0.4133 over 120 µs, with 7 ns HS-off and 2 ns LS-off command gaps. It compares 255–305 µs against 205–305 µs and integrates power delivered by VIN and each of the four independent bias supplies. [Nominal record](records/20261231-092633-1b703ab.md) · [Startup checkpoint](../startup-checkpoint/records/20261231-092633-1b703ab.md)
+The live bench exercises the selected milestone B stage at TT, 27 °C, a 3.00 V source setting and a 12 Ω load. At 2 MHz it ramps the duty from 0.06 to 0.4133 over 120 µs, with 7 ns HS-off and 2 ns LS-off command gaps. It compares 255–305 µs against 205–305 µs and integrates power delivered by VIN and each of the four independent bias supplies. [Nominal record](records/20261231-101659-96db7d9.md) · [Startup checkpoint](../startup-checkpoint/records/20261231-092633-1b703ab.md)
 
 From `sim/` with the pinned PDK and OSDI models installed, run
 
