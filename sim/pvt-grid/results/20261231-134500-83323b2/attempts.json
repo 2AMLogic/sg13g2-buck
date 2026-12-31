@@ -1185,6 +1185,6 @@
   "pass": "grid 1 ns resubmission",
   "case": "ss_p27_v300_i100",
   "job": "rs-20261231T134408Z-83323b23-8dde4327e5e4166b5b5f7491b13e9488-s00",
-  "state": "no result when this record was written"
+  "state": "done"
  }
 ]

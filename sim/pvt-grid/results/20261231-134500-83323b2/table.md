@@ -1,17 +1,15 @@
 ## Coverage
 
-135 tuples: 132 completed and scored, 2 failed, 1 without a result.
+135 tuples: 133 completed and scored, 2 failed, 0 without a result.
 
 | tuple | outcome |
 |---|---|
 | fs / -40 °C / 3.00 V / 0 mA | non-convergence at 24.049 us |
 | sf / 27 °C / 3.00 V / 0 mA | non-convergence at 203.204 us |
 
-Without a result: `ss_p27_v300_i100`
-
 ## Delivered VIN, load and settling
 
-Settled package VIN is below 2.70 V in 45 tuples and above 3.15 V in 45. 90 tuples are out of the envelope and 42 are inside it. Mean VOUT spans 1.1964 to 1.1989 V. 0 tuples miss the 0.36 mV doubled-window check.
+Settled package VIN is below 2.70 V in 45 tuples and above 3.15 V in 45. 90 tuples are out of the envelope and 43 are inside it. Mean VOUT spans 1.1964 to 1.1989 V. 0 tuples miss the 0.36 mV doubled-window check.
 
 | source (V) | load (mA) | tuples | lowest pin min (V) | pin mean (V) | highest pin max (V) | worst lower margin (mV) | worst upper margin (mV) |
 |---|---|---|---|---|---|---|---|
@@ -19,7 +17,7 @@ Settled package VIN is below 2.70 V in 45 tuples and above 3.15 V in 45. 90 tupl
 | 2.70 | 100 | 15 | 2.6354 | 2.6995..2.6995 | 2.7668 | -65 | +383 |
 | 2.70 | 250 | 15 | 2.5666 | 2.6987..2.6988 | 2.8317 | -133 | +318 |
 | 3.00 | 0 | 13 | 2.9838 | 3.0000..3.0000 | 3.0195 | +284 | +131 |
-| 3.00 | 100 | 14 | 2.9353 | 2.9996..2.9996 | 3.0714 | +235 | +79 |
+| 3.00 | 100 | 15 | 2.9353 | 2.9996..2.9996 | 3.0714 | +235 | +79 |
 | 3.00 | 250 | 15 | 2.8654 | 2.9989..2.9989 | 3.1356 | +165 | +14 |
 | 3.15 | 0 | 15 | 3.1323 | 3.1500..3.1500 | 3.1713 | +432 | -21 |
 | 3.15 | 100 | 15 | 3.0832 | 3.1496..3.1496 | 3.2241 | +383 | -74 |
@@ -96,6 +94,7 @@ Settled package VIN is below 2.70 V in 45 tuples and above 3.15 V in 45. 90 tupl
 | ss_p27_v270_i100 | 2.6405 | 2.6995 | 2.7583 | -60 | +392 | -0.5 | 1.1972 | 99.8 | 0.001 |
 | ss_p27_v270_i250 | 2.5761 | 2.6988 | 2.8144 | -124 | +336 | -1.2 | 1.1967 | 249.3 | 0.000 |
 | ss_p27_v300_i0 | 2.9936 | 3.0000 | 3.0079 | +294 | +142 | -0.0 | 1.1969 | 0.0 | 0.000 |
+| ss_p27_v300_i100 | 2.9386 | 2.9996 | 3.0606 | +239 | +89 | -0.4 | 1.1971 | 99.8 | 0.000 |
 | ss_p27_v300_i250 | 2.8706 | 2.9989 | 3.1204 | +171 | +30 | -1.1 | 1.1969 | 249.3 | 0.000 |
 | ss_p27_v315_i0 | 3.1436 | 3.1500 | 3.1580 | +444 | -8 | -0.0 | 1.1969 | 0.0 | 0.000 |
 | ss_p27_v315_i100 | 3.0871 | 3.1496 | 3.2131 | +387 | -63 | -0.4 | 1.1971 | 99.8 | 0.000 |
@@ -222,7 +221,7 @@ SW relative to die PGND (LS VDS) reaches -2.2909 V in `ss_m40_v270_i250` at 97.7
 
 ## Both commutations
 
-159456 edges. Tuples over 0.25 nC: 0. Tuples with local VGS overlap: 0.
+160664 edges. Tuples over 0.25 nC: 0. Tuples with local VGS overlap: 0.
 
 | edge | worst charge | margin to 250 pC | shortest gap | worst overlap | overlap incl. VGD | incomplete |
 |---|---|---|---|---|---|---|
@@ -302,6 +301,7 @@ Powers in mW. `drive` is the four bias ports.
 | ss_p27_v270_i100 | 127.268 | 119.432 | 7.836 | 1.139 | 2.904 | 1.143 | 0.575 | 1.556 | 1.659 | 93.84 | 0.3808 | 0.2071 | 130.9 | 83.1 |
 | ss_p27_v270_i250 | 334.919 | 298.377 | 36.542 | 1.125 | 18.005 | 3.993 | 1.455 | 9.387 | 3.701 | 89.09 | 0.3876 | 0.2056 | 135.7 | 87.0 |
 | ss_p27_v300_i0 | 1.488 | 0.001 | 1.487 | 1.054 | 0.122 | 0.101 | 0.018 | 0.073 | 1.173 | 0.10 | - | - | 128.4 | 80.8 |
+| ss_p27_v300_i100 | 127.275 | 119.430 | 7.845 | 1.110 | 2.838 | 1.133 | 0.662 | 1.567 | 1.645 | 93.84 | 0.3808 | 0.2070 | 131.4 | 84.2 |
 | ss_p27_v300_i250 | 334.499 | 298.438 | 36.061 | 1.094 | 17.470 | 3.895 | 1.603 | 9.401 | 3.690 | 89.22 | 0.3876 | 0.2056 | 137.1 | 88.2 |
 | ss_p27_v315_i0 | 1.511 | 0.001 | 1.510 | 1.055 | 0.128 | 0.106 | 0.018 | 0.078 | 1.180 | 0.09 | - | - | 128.8 | 81.3 |
 | ss_p27_v315_i100 | 127.337 | 119.431 | 7.906 | 1.112 | 2.810 | 1.154 | 0.712 | 1.572 | 1.658 | 93.79 | 0.3808 | 0.2070 | 131.8 | 84.9 |
