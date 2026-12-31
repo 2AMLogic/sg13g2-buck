@@ -5,6 +5,8 @@ import json
 import sys
 from pathlib import Path
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "pvt-grid"))
 
 import grid  # noqa: E402
@@ -54,3 +56,62 @@ def test_an_option_retry_replaces_only_failures_and_keeps_history(tmp_path):
     assert merged[bad]["previous_attempt"]["failed"] == "timestep"
     assert merged[good] == {"case": {"max_step_ns": 1.0}}
     assert grid_report.load(base)[bad]["failed"] == "timestep"
+
+
+def test_retry_options_checked_in_deck_and_wave_scoring(tmp_path, fake_pdk):
+    case = {**grid.make_case("fs_m40_v300_i0"), "solver_options": ["interp"]}
+    with pytest.raises(SystemExit, match="interp.*solver's timesteps"):
+        grid.write_deck(case, tmp_path)
+    with pytest.raises(SystemExit, match="interp.*solver's timesteps"):
+        grid.score_case(case, tmp_path / "unused.raw", tmp_path, {})
+
+    case["solver_options"] = ["reltol=3e-4"]
+    deck = grid.write_deck(case, tmp_path).read_text()
+    assert deck.count(".options reltol=3e-4") == 1
+    assert deck.index("reltol=1e-4") < deck.index("reltol=3e-4")
+
+
+def test_merge_preserves_all_trace_sources_and_refuses_overwrite(tmp_path):
+    bad, good = "tt_p27_v300_i250", "ss_p27_v300_i250"
+    base, run, out = (tmp_path / p for p in ("base", "jobs", "merged"))
+    (base / "currents").mkdir(parents=True)
+    good_file = f"{good}.currents.csv.gz"
+    (base / "currents" / good_file).write_bytes(b"original")
+    original = {good: {"trace": {"file": good_file}},
+                bad: {"failed": "timestep", "case": {"max_step_ns": 0.5}}}
+    with gzip.open(base / "cases.json.gz", "wt") as handle:
+        json.dump(original, handle)
+    archive = (base / "cases.json.gz").read_bytes()
+
+    for name, option in ((good, "chosen"), (bad, "alternate"), (bad, "chosen")):
+        job = run / name / option
+        job.mkdir(parents=True)
+        filename = f"{name}.currents.csv.gz"
+        (job / filename).write_bytes(option.encode())
+        (job / f"{name}.json").write_text(json.dumps({
+            "case": {"id": name, "solver_options": [option]}, "trace": {"file": filename}}))
+
+    with pytest.raises(FileExistsError):
+        grid_report.merge(base, base, "chosen", run)
+    with pytest.raises(ValueError, match="outside the base"):
+        grid_report.merge(base / "nested", base, "chosen", run)
+    assert (base / "cases.json.gz").read_bytes() == archive
+    grid_report.merge(out, base, "chosen", run)
+
+    def contents(result):
+        return (out / "currents" / result["trace"]["file"]).read_bytes()
+
+    merged = grid_report.load(out)
+    assert contents(merged[good]) == b"original"
+    assert contents(merged[bad]) == b"chosen"
+    with gzip.open(out / "retries.json.gz", "rt") as handle:
+        for retry in json.load(handle):
+            assert contents(retry) == retry["case"]["solver_options"][0].encode()
+    with pytest.raises(FileExistsError):
+        grid_report.merge(out, base, "chosen", run)
+
+    (run / bad / "chosen" / f"{bad}.currents.csv.gz").unlink()
+    with pytest.raises(FileNotFoundError):
+        grid_report.merge(tmp_path / "incomplete", base, "chosen", run)
+    assert not (tmp_path / "incomplete").exists()
+    assert (base / "cases.json.gz").read_bytes() == archive

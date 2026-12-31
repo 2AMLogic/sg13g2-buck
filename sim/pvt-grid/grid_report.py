@@ -65,24 +65,62 @@ def merge(results: Path, base: Path, option: str, rundir: Path) -> None:
     solver ``option``. Every run of those tuples is kept in ``retries.json.gz``
     and the outcome being replaced under ``previous_attempt``. ``base`` is not
     touched."""
+    if base.resolve() in results.resolve().parents:
+        raise ValueError("choose a merge destination outside the base evidence directory")
     cases = load(base)
-    runs = [json.loads(f.read_text()) for f in sorted(rundir.rglob("*.json"))
-            if f.stem in grid.GRID]
+    runs = {f: json.loads(f.read_text()) for f in sorted(rundir.rglob("*.json"))
+            if f.stem in grid.GRID}
+    selected = set()
+    traces = {}
     for name, old in cases.items():
         if "failed" not in old:
+            if "trace" in old:
+                path = trace_file(old)
+                traces[path] = base / "currents" / path
             continue
-        chosen = [r for r in runs if r["case"]["id"] == name
+        chosen = [f for f, r in runs.items() if r["case"]["id"] == name
                   and r["case"].get("solver_options") == [option]]
         if len(chosen) != 1:
             raise SystemExit(f"{name}: {len(chosen)} retries at {option}")
-        cases[name] = {**chosen[0], "previous_attempt": {
+        path, = chosen
+        selected.add(path)
+        cases[name] = {**runs[path], "previous_attempt": {
             **{k: old.get(k) for k in ("failed", "aborted_at_s", "deck_sha256",
                                        "source_commit", "first_attempt")},
             "max_step_ns": old["case"]["max_step_ns"]}}
-    results.mkdir(parents=True, exist_ok=True)
-    for filename, data in (("cases.json.gz", cases), ("retries.json.gz", runs)):
-        with gzip.open(results / filename, "wt", compresslevel=9) as handle:
-            json.dump(data, handle, separators=(",", ":"))
+
+    for index, (f, run) in enumerate(runs.items()):
+        if "trace" in run:
+            path = trace_file(run)
+            # Other options and controls can have the same trace name as the selected run.
+            dest = path if f in selected else Path("retries") / str(index) / path
+            if dest in traces:
+                raise ValueError(f"conflicting trace destination: {dest}")
+            traces[dest] = f.parent / path
+            run["trace"]["file"] = dest.as_posix()
+
+    results.mkdir(parents=True, exist_ok=False)
+    try:
+        for path, source in traces.items():
+            target = results / "currents" / path
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(source, target)
+        for filename, data in (("retries.json.gz", list(runs.values())), ("cases.json.gz", cases)):
+            pending = results / (filename + ".tmp")
+            with gzip.open(pending, "wt", compresslevel=9) as handle:
+                json.dump(data, handle, separators=(",", ":"))
+            pending.replace(results / filename)
+    except BaseException:
+        # Only this invocation owns the freshly reserved directory.
+        shutil.rmtree(results)
+        raise
+
+
+def trace_file(result: dict) -> Path:
+    path = Path(result["trace"]["file"])
+    if path.is_absolute() or ".." in path.parts or not path.name:
+        raise ValueError(f"expected a relative trace filename, got {path}")
+    return path
 
 
 def measures(r: dict) -> dict:

@@ -77,6 +77,8 @@ def planned(case: dict, text: str):
     analyses = [f"tran 1n {STOP * 1e6:.4f}u 0 {case['max_step_ns']:g}n"]
     spec = {**json.loads((screen.NOMINAL / "tb.json").read_text())["commutation"],
             "settled_from_s": SETTLED, "command_threshold_v": case["vdd12"] / 2}
+    # Later .options lines override the testbench's, so a retry states only what differs.
+    tb.options = [*tb.options, *case.get("solver_options", ())]
     plan = gate_stress.plan(
         text, analyses, tb.options, "wave.raw",
         probes=lambda found: tuple(dict.fromkeys(
@@ -91,8 +93,6 @@ def write_deck(case: dict, outdir: Path) -> Path:
     text = checkpoint.circuit(case)
     tb, analyses, _, plan = planned(case, text)
     tb.analyses, tb.measure = analyses, {}
-    # Later .options lines override the testbench's, so a retry states only what differs.
-    tb.options = [*tb.options, *case.get("solver_options", ())]
     fragment = (outdir / f"{case['id']}.fragment").resolve()
     fragment.write_text(text)
     tb.netlist, tb.netlist_bytes, tb.frozen_netlist = fragment, None, None

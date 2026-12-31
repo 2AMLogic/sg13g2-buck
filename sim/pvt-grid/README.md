@@ -34,7 +34,7 @@ python3 sim/pvt-grid/grid_report.py tables RESULTS
 
 A failed start is retried once with `--max-step-ns 0.5` appended to the shard arguments; the first outcome stays in the packed result. Timestep convergence uses the same switch at 0.5 and 0.25 ns, compared with `grid_report.py convergence`.
 
-A tuple that still does not converge can be retried with extra solver options, `--option reltol=3e-4` appended to the shard arguments. They are recorded in the case and must also be run on a completed tuple to show their effect. `grid_report.py merge NEW BASE reltol=3e-4 RUNDIR` writes a new result set without touching the old one.
+A tuple that still does not converge can be retried with extra solver options, `--option reltol=3e-4` appended to the shard arguments. They are recorded in the case and must also be run on a completed tuple to show their effect. `grid_report.py merge NEW BASE reltol=3e-4 RUNDIR` requires a fresh destination. It copies the selected traces into `NEW/currents/`, including those inherited from the base. Each `trace.file` in either merged archive resolves relative to that directory. Additional retry and control traces have separate names under `currents/retries/`.
 
 `python3 sim/pvt-grid/grid.py list` prints the 135 ids.
 
