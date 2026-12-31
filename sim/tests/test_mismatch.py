@@ -115,12 +115,18 @@ def test_reconcile_all_seeds_and_refuse_duplicates(tmp_path, fake_pdk):
         report.samples(model, [tmp_path, tmp_path])
     with pytest.raises(ValueError, match="toolchain differs"):
         report.samples({**model, "osdi_sha256": {"test": "different"}}, [tmp_path])
-    # A self-consistent hash and a mismatch label cannot credit a matched library.
-    deck.write_text(deck.read_text().replace("mos_tt_mismatch\n", "mos_tt\n", 1))
-    sample["deck_sha256"] = hashlib.sha256(deck.read_bytes()).hexdigest()
-    path.write_text(json.dumps(sample))
-    with pytest.raises(ValueError, match="model sections"):
-        report.samples(model, [tmp_path])
+    # Stale decks can carry a valid hash and still exercise a different fixture.
+    original = deck.read_text()
+    for old, new, diagnostic in (("mos_tt_mismatch\n", "mos_tt\n", "model sections"),
+                                 (".temp 27.0", ".temp 125.0", "temperature"),
+                                 ("305.0450u 0 1n", "305.0450u 0 5n", "solver"),
+                                 ("reltol=1e-4", "reltol=1e-3", "solver")):
+        assert old in original
+        deck.write_text(original.replace(old, new, 1))
+        sample["deck_sha256"] = hashlib.sha256(deck.read_bytes()).hexdigest()
+        path.write_text(json.dumps(sample))
+        with pytest.raises(ValueError, match=diagnostic):
+            report.samples(model, [tmp_path])
 
 
 def test_batch_image_pdk_marker(fake_pdk):

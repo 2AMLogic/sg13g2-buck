@@ -49,9 +49,13 @@ def grade(run):
 
 
 @cache
-def expected_circuit(name):
-    """B's selected circuit, full filter and PWL stimulus for this tuple."""
-    return grid.checkpoint.circuit(grid.selected_cases()[name]).encode()
+def expected_fixture(name):
+    """Cache B's selected circuit, temperature and solver cards for this tuple."""
+    case = grid.selected_cases()[name]
+    circuit = grid.checkpoint.circuit(case)
+    bench, analyses, _, _ = grid.planned(case, circuit)
+    setup = [f".temp {case['temp_c']}", *(f".options {option}" for option in bench.options)]
+    return circuit.encode(), [line.encode() for line in setup], [line.encode() for line in analyses]
 
 
 def samples(controls, roots):
@@ -77,9 +81,12 @@ def samples(controls, roots):
             if hashlib.sha256(contents).hexdigest() != run["deck_sha256"]:
                 raise ValueError(f"{deck}: deck hash differs from the run")
             lines = contents.splitlines()
-            seed_cards = [line for line in lines if line.startswith(b".options seed=")]
-            if expected_circuit(name) not in contents or seed_cards != [f".options seed={seed}".encode()]:
-                raise ValueError(f"{deck}: circuit or seed differs from the requested sample")
+            circuit, setup, analyses = expected_fixture(name)
+            actual_setup = [line for line in lines if line.startswith((b".temp ", b".options "))]
+            transients = [line.strip() for line in lines if line.lstrip().startswith(b"tran ")]
+            if (circuit not in contents or actual_setup != [*setup, f".options seed={seed}".encode()]
+                    or transients != analyses):
+                raise ValueError(f"{deck}: circuit, temperature, seed or solver differs from the requested sample")
             mos, cap = grid.mos_mismatch(grid.CORNERS[case["corner"]]).sections
             sections = [line.rsplit(maxsplit=1)[-1].decode() for line in lines if line.startswith(b".lib ")]
             if run["device_order"] != order or run["sections"] != [mos, cap] or sections != [mos, mos, cap]:
