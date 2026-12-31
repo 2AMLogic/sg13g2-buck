@@ -37,7 +37,7 @@ The `gear` integration and tight tolerances in `tb.json` are needed for converge
 
 [`startup-checkpoint/`](startup-checkpoint/README.md): full-filter start-up from zero at line, load, PVT and bias extremes, to choose dead time and soft-start length. The [selection record](startup-checkpoint/records/20261231-092633-1b703ab.md) reconciles the twelve points and links the longer nominal reference.
 
-[`pvt-grid/`](pvt-grid/README.md): the 135-tuple full-filter grid of milestone B, with stress, edges, loss and rated-load current traces. The [grid record](pvt-grid/records/20261231-134500-83323b2.md) lists out-of-envelope and non-convergent tuples.
+[`pvt-grid/`](pvt-grid/README.md): the 135-tuple full-filter grid of milestone B, with stress, edges, loss and rated-load current traces. The [grid record](pvt-grid/records/20261231-134500-83323b2.md) lists out-of-envelope and non-convergent tuples. The [follow-up record](pvt-grid/records/20261231-155149-bfacaf3.md) completes the two non-convergent ones with a looser solver tolerance.
 
 [`power-budget/`](power-budget/README.md): the preliminary resistance and EM budget of milestone D, calculated from the grid's rated-load currents and an assumed floorplan. The [budget record](power-budget/records/20261231-151204-5df411c.md) lists the allocation it breaks and the items pending qualification.
 
