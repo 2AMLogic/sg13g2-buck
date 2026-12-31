@@ -1,12 +1,23 @@
-# Nominal switching bench (issue #3, milestone A)
+# Nominal switching bench
+
+The live bench exercises the selected milestone B stage at TT, 27 °C, a 3.00 V source setting and a 12 Ω load. At 2 MHz it ramps the duty from 0.06 to 0.4133 over 120 µs, with 7 ns HS-off and 2 ns LS-off command gaps. It compares 255–305 µs against 205–305 µs and integrates power delivered by VIN and each of the four independent bias supplies. [Nominal record](records/20261231-092633-1b703ab.md) · [Startup checkpoint](../startup-checkpoint/records/20261231-092633-1b703ab.md)
+
+From `sim/` with the pinned PDK and OSDI models installed, run
+
+```sh
+python3 -m harness.cli run nominal-switching --num-threads 1 --timeout 4800 \
+    --subset-reason "Milestone B selected timing and geometry, nominal point only"
+```
+
+## Milestone A baseline
 
 One open-loop point: TT, 27 C, 3.00 V delivered VIN, 12 ohm load, 2.0 MHz. It is **not** a sized design, a PVT characterization or an SOA qualification.
 
 The [nominal record](records/20261230-232500-0f79aad.md) and [edge table](corners/20261230-232500-0f79aad/tt_27c_3.00v.edges.csv) cover 2,276,679 samples and all 888 commutations. The [original run](records/20261230-230146-9a0bd3b.md) finished the transient but its text reader could not decode the binary waveform. The corrected reader scored that same waveform. The [earlier 110 µs record](records/20261230-213028-b4e1cb9.md) used a shorter window.
 
-## Reproduce
+### Reproduce milestone A
 
-From `sim/`, with `PDK_ROOT` / `PDK` pointing at IHP-Open-PDK 0.3.0:
+At revision `876bd37`, from `sim/`, with `PDK_ROOT` / `PDK` pointing at IHP-Open-PDK 0.3.0:
 
 ```sh
 python3 -m harness.cli run nominal-switching --num-threads 1 --timeout 2400 \
@@ -19,7 +30,7 @@ Tools of the recorded run: ngspice 47, IHP-Open-PDK 0.3.0 (`mos_tt`, `cap_typ`),
 
 ## Stimulus, fixture and windows
 
-All values are in [`testbench/make_testbench.py`](testbench/make_testbench.py), which writes the netlist the harness runs.
+The [frozen milestone A netlist](corners/20261230-232500-0f79aad/frozen/nominal.spice) contains these settings.
 
 | Item | Value |
 |---|---|
@@ -101,6 +112,7 @@ From `sim/`, repeat the startup comparisons against the nominal testbench:
 for step in 1 0.5 0.25 0.125 0.0625
 do
     PYTHONPATH=. python3 nominal-switching/testbench/check_timestep.py \
-        "$step" "nominal-switching/_build/timestep-$step" --stop-us 45.045
+        "$step" "nominal-switching/_build/timestep-$step" --stop-us 45.045 \
+        --testbench nominal-switching/corners/20261230-232500-0f79aad/frozen
 done
 ```
