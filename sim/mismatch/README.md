@@ -2,6 +2,8 @@
 
 Milestone C of [issue #3](https://github.com/2AMLogic/sg13g2-buck/issues/3) applies seeds 1–200 to each of the [135 full-filter cases](../pvt-grid/README.md). The proposed screen requires zero simultaneous local VGS on-time and at most 0.25 nC of direct channel charge on every edge. The [target specification](../../spec/target-spec.md#local-mismatch-cases) defines the matrix and its treatment of missing samples.
 
+The [six-sample pilot](records/20261231-190932-a8475d5.md) completed 7,248 commutations across all five process corners. Two samples turned the high-side switch on during the supply ramp while both PWM commands were low. All measured edges had zero local overlap and at most 108.49 pC of direct charge. The [coverage table](results/20261231-190932-a8475d5/coverage.csv) includes the 26,994 missing samples. The record also gives full-matrix runtime and cost estimates.
+
 ## Model and stimulus
 
 Each sample runs the selected [stage](../../design/buck_stage.spice) from zero to 305.045 µs, with 7 ns / 2 ns commanded dead times and 120 µs soft start. Supply, load, duty and solver settings come directly from B’s [135 retained case definitions](../pvt-grid/results/20261231-155149-bfacaf3/cases.json.gz). Three tuples inherit a 0.5 ns maximum step. Two no-load mixed-corner tuples inherit the [selected retry tolerance](../pvt-grid/records/20261231-155149-bfacaf3.md). Source settings and measured package-pin VIN remain separate in the sample JSON.

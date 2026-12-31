@@ -39,7 +39,7 @@ The `gear` integration and tight tolerances in `tb.json` are needed for converge
 
 [`pvt-grid/`](pvt-grid/README.md): the 135-tuple full-filter grid of milestone B, with stress, edges, loss and rated-load current traces. The [grid record](pvt-grid/records/20261231-134500-83323b2.md) lists out-of-envelope and non-convergent tuples. The [follow-up record](pvt-grid/records/20261231-155149-bfacaf3.md) completes the two non-convergent ones with a looser solver tolerance.
 
-[`mismatch/`](mismatch/README.md) exercises fixed MOS mismatch seeds on the selected full-filter grid and reconciles coverage against all 27,000 required samples.
+[`mismatch/`](mismatch/README.md) exercises fixed MOS mismatch seeds on the selected full-filter grid and reconciles coverage against all 27,000 required samples. The [pilot record](mismatch/records/20261231-190932-a8475d5.md) reports two startup hold-off failures in six sampled transients and estimates the full campaign cost.
 
 [`power-budget/`](power-budget/README.md): the preliminary resistance and EM budget of milestone D, calculated from the grid's rated-load currents and an assumed floorplan. The [budget record](power-budget/records/20261231-162608-eef7cff.md) lists the allocation it breaks and the items pending qualification.
 
