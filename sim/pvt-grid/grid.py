@@ -21,6 +21,7 @@ import json
 import math
 import os
 import platform
+import re
 import resource
 import subprocess
 import sys
@@ -50,8 +51,8 @@ DUTY_NOMINAL = 0.4133                     # the long nominal run's open-loop com
 #: Extra current vectors: VIN package, PGND package, board source and bias ports.
 CURRENTS = ("i(lpv)", "i(lpg)", "i(vin)", "i(bdrv)", "i(bneg)", "i(bcas)", "i(vdd12)")
 NODES = ("v(pvin)", "v(vout)", "v(src)", "v(vdrvs)", "v(vnegs)", "v(vcass)", "v(vdd12s)")
-TRACE_PERIODS = 4                         # retained settled periods at rated load
-TRACE_PEAK = (2e-6, 2e-6)                 # around the largest inductor current
+TRACE_PERIODS = 2                         # retained settled periods at rated load
+TRACE_PEAK = (0.5e-6, 0.5e-6)             # around the largest inductor current
 
 
 def tag(corner: str, temp: float, vin: float, load: float) -> str:
@@ -124,11 +125,7 @@ def channel_currents(s, devices) -> dict:
 def trace(path: Path, t, s, devices, i_l) -> dict:
     """Full-resolution currents over the last settled periods and the start-up peak."""
     columns = {"i_l": i_l, **channel_currents(s, devices),
-               "i_vin_pkg": s["i(lpv)"], "i_pgnd_pkg": s["i(lpg)"], "i_source": s["i(vin)"]}
-    for d in devices:
-        if d.name in ("xhs", "xls"):
-            for label, name in zip(("ijs", "ijd"), d.junction_vectors()):
-                columns[f"{d.name}_{label}"] = s[name]
+               "i_vin_pkg": s["i(lpv)"], "i_pgnd_pkg": s["i(lpg)"]}
     peak = t[max(range(len(t)), key=i_l.__getitem__)]
     spans = {"startup_peak": (peak - TRACE_PEAK[0], peak + TRACE_PEAK[1]),
              "settled": (END - TRACE_PERIODS * bench.PERIOD, END)}
@@ -138,7 +135,7 @@ def trace(path: Path, t, s, devices, i_l) -> dict:
             for k, when in enumerate(t):
                 if a <= when <= b:
                     handle.write(f"{label},{when:.12g},"
-                                 + ",".join(f"{v[k]:.5g}" for v in columns.values()) + "\n")
+                                 + ",".join(f"{v[k]:.4g}" for v in columns.values()) + "\n")
     return {"file": path.name, "windows_s": spans, "columns": list(columns)}
 
 
@@ -282,8 +279,9 @@ def main() -> int:
     deck = write_deck(case, outdir)
     out = {"case": case, "deck_sha256": hashlib.sha256(deck.read_bytes()).hexdigest(),
            "source_commit": os.environ.get("RS_SOURCE_COMMIT", ""),
-           "pdk_version": (pdk.path.parent / ".fetched-version").read_text().strip()
-           if (pdk.path.parent / ".fetched-version").is_file() else None,
+           "pdk_version": next((f.read_text().strip() for f in (
+               pdk.path / ".fetched-version", pdk.path.parent / ".fetched-version")
+               if f.is_file()), None),
            "osdi_sha256": {n: hashlib.sha256((pdk.path / n).read_bytes()).hexdigest()
                            for n in pdk.osdi_rel},
            "ngspice": subprocess.run(["ngspice", "--version"], capture_output=True,
@@ -306,6 +304,9 @@ def main() -> int:
         out["ngspice_exit"], out["ngspice_s"] = code, round(clock.monotonic() - began, 1)
         out["ngspice_peak_rss_kb"] = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss
         text = log.read_bytes()
+        aborted = re.search(rb"Timestep too small; time = ([^,]+),", text)
+        if aborted:
+            out["aborted_at_s"] = float(aborted.group(1))
         if len(text) > 200_000:  # keep both ends of a runaway log
             log.write_bytes(text[:100_000] + b"\n...\n" + text[-100_000:])
     try:
