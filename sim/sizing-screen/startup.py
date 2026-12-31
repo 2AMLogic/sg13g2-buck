@@ -28,10 +28,10 @@ POINT = ("tt", 27.0, 3.0)
 
 def circuit(duty: float) -> str:
     bench = screen.bench
-    bench.DUTY = duty
-    bench.DT_HS_TO_LS = SELECTED["dt_hl_ns"] * 1e-9
-    bench.DT_LS_TO_HS = SELECTED["dt_lh_ns"] * 1e-9
-    text = bench.fragment()
+    drive = bench.Stimulus(duty=duty, soft_s=40e-6, stop_s=225.045e-6,
+                         hs_to_ls_s=SELECTED["dt_hl_ns"] * 1e-9,
+                         ls_to_hs_s=SELECTED["dt_lh_ns"] * 1e-9)
+    text = bench.fragment(drive)
     for name, width in (("XHS", SELECTED["w_hs_um"]), ("XLS", SELECTED["w_ls_um"])):
         text, n = re.subn(rf"(?m)^({name} .*?) w=\S+ (l=\S+) ng=\S+",
                           rf"\1 w={width}u \2 ng={width // 10}", text)
@@ -41,7 +41,9 @@ def circuit(duty: float) -> str:
 
 
 def planned(text: str):
-    tb = screen.load_testbench(screen.NOMINAL)
+    # The sizing baseline used milestone A's 125–225 us measurement windows.
+    tb = screen.load_testbench(screen.NOMINAL.parent / "corners" /
+                               "20261230-232500-0f79aad" / "frozen")
     plan = gate_stress.plan(text, tb.analyses, tb.options, "wave.raw",
                             probes=lambda found: commutation.probes(tb.commutation, found))
     if plan.problem:

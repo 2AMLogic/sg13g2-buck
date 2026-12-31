@@ -5,9 +5,9 @@ V {}
 S {}
 E {}
 C {sg13g2_pr/sg13_hv_pmos.sym} 0 0 0 0 {name=HS
-w=16000u
+w=24000u
 l=0.5u
-ng=1600
+ng=2400
 m=1
 model=sg13_hv_pmos
 spiceprefix=X
@@ -17,9 +17,9 @@ C {devices/lab_pin.sym} -20 0 0 0 {name=l2 lab=ghs}
 C {devices/lab_pin.sym} 20 -30 0 0 {name=l3 lab=vin}
 C {devices/lab_pin.sym} 20 0 0 0 {name=l4 lab=vin}
 C {sg13g2_pr/sg13_hv_nmos.sym} 300 0 0 0 {name=LS
-w=6000u
+w=12000u
 l=0.6u
-ng=600
+ng=1200
 m=1
 model=sg13_hv_nmos
 spiceprefix=X

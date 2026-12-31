@@ -57,7 +57,8 @@ POINTS = {
 }
 #: variant: (commanded HS-off to LS-on ns, soft-start us, maximum solver step ns)
 VARIANTS = {"base": (5.0, 40.0, 1.0), "dt7": (7.0, 40.0, 1.0), "ss120": (5.0, 120.0, 1.0),
-            "both": (7.0, 120.0, 1.0), "fine": (5.0, 40.0, 0.5)}
+            "both": (7.0, 120.0, 1.0), "fine": (5.0, 40.0, 0.5),
+            "both-half": (7.0, 120.0, 0.5), "both-quarter": (7.0, 120.0, 0.25)}
 
 
 #: run as a second job after the first one lost these points to "timestep too small"
@@ -77,7 +78,7 @@ def grid_duty(corner: str, temp: float, vin: float, load: float) -> float:
 
 def make_case(name: str) -> dict:
     """``<point>-<variant>``, or ``nom-full`` for the 225 us reference."""
-    point, variant = name.split("-")
+    point, variant = name.split("-", 1)
     corner, temp, vin, load, signs = POINTS[point]
     dt_hl, soft, step = VARIANTS["base" if variant == "full" else variant]
     bias = dict(BIAS_NOMINAL)
@@ -95,18 +96,10 @@ def make_case(name: str) -> dict:
 
 
 def circuit(case: dict) -> str:
-    bench.DUTY = case["duty"]
-    bench.DT_HS_TO_LS = case["dt_hl_ns"] * 1e-9
-    bench.DT_LS_TO_HS = case["dt_lh_ns"] * 1e-9
-    bench.T_SOFT = case["soft_us"] * 1e-6
-    bench.T_STOP = case["stop_s"]
-    bench.V_LOGIC = case["vdd12"]
-    text = bench.fragment()
-    for name, width in (("XHS", SELECTED["w_hs_um"]), ("XLS", SELECTED["w_ls_um"])):
-        text, n = re.subn(rf"(?m)^({name} .*?) w=\S+ (l=\S+) ng=\S+",
-                          rf"\1 w={width}u \2 ng={width // 10}", text)
-        if n != 1:
-            raise SystemExit(f"cannot size {name}")
+    drive = bench.Stimulus(duty=case["duty"], soft_s=case["soft_us"] * 1e-6,
+                         stop_s=case["stop_s"], hs_to_ls_s=case["dt_hl_ns"] * 1e-9,
+                         ls_to_hs_s=case["dt_lh_ns"] * 1e-9, logic_v=case["vdd12"])
+    text = bench.fragment(drive)
     load = f"Rload vout 0 {1.2 / case['load_a']:g}" if case["load_a"] else "Rload vout 0 1meg"
     text = screen.once(text, "Rload vout 0 12", load)
     text = screen.once(text, "pwl(0 0 0.1u 0 1.1u 1.2)", f"pwl(0 0 0.1u 0 1.1u {case['vdd12']:g})")
@@ -157,7 +150,7 @@ def write_decks(outdir: Path, names: list[str]) -> None:
     (outdir / "request.json").write_text(json.dumps({
         "backend": "batch", "models": {"pdk": pdk.variant}, "decks": decks,
         "batch": {"job_timeout_s": 3600},
-        "options": {"threads_per_worker": 1, "mem_per_worker_mb": 3000, "max_workers": 10},
+        "options": {"threads_per_worker": 1, "mem_per_worker_mb": 16000, "max_workers": 3},
     }, indent=1) + "\n")
     print(f"{len(decks)} decks in {outdir}")
 
@@ -167,8 +160,8 @@ def where(t: float, case: dict) -> dict:
     if t < T_EN:
         return {"time_s": t, "phase": "ramp"}
     start = T_EN + math.floor((t - T_EN) / PERIOD) * PERIOD
-    bench.DUTY, bench.T_SOFT = case["duty"], case["soft_us"] * 1e-6
-    into, off = t - start, bench.duty(start) * PERIOD
+    drive = bench.Stimulus(duty=case["duty"], soft_s=case["soft_us"] * 1e-6)
+    into, off = t - start, drive.duty_at(start) * PERIOD
     return {"time_s": t,
             "phase": "soft-start" if t < T_EN + case["soft_us"] * 1e-6 else "after-soft-start",
             "into_period_ns": into * 1e9, "hs_command_width_ns": off * 1e9,
@@ -253,11 +246,12 @@ def score(outdir: Path, rundir: Path, results: Path) -> None:
                 return com
 
             report = plan.score(wave, case["temp_c"], analyze, "commutation")
-            out.update(held, samples=report["samples"])
+            out.update(held, samples=report["samples"], duration_s=report["duration_s"],
+                       total_overlap_s=report["commutation"]["total_overlap_s"])
             out["stress"] = {
                 r["device"]: {"status": r["quantities"]["VGS"]["status"],
                               "limit_v": r["limit_v"], "peak_vgs_v": r["peak_v"],
-                              "time_s": r["time_s"],
+                              "time_s": r["time_s"], "junctions": r["junctions"],
                               **{q: [x["min_v"], x["min_time_s"], x["max_v"], x["max_time_s"]]
                                  for q, x in r["quantities"].items()}}
                 for r in report["devices"]}

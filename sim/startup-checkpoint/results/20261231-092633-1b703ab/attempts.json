@@ -1,0 +1,134 @@
+[
+  {
+    "attempt": "checkpoint",
+    "case": "biasdead-both",
+    "status": "completed",
+    "exit_code": 0,
+    "samples": 1575752,
+    "payload_bytes": 1613570048,
+    "wave_payload_sha256": "846550023671e26ae34ff8984f138b1b5f85b7f0e602b181518609a78c1cad46",
+    "elapsed_s": 1710.5
+  },
+  {
+    "attempt": "checkpoint",
+    "case": "biasvgs-both",
+    "status": "completed",
+    "exit_code": 0,
+    "samples": 1507197,
+    "payload_bytes": 1543369728,
+    "wave_payload_sha256": "31fdb95b24b376d672ce9d67f573e409922b1be1e3609efeb6a21f6358a85f93",
+    "elapsed_s": 1560.4
+  },
+  {
+    "attempt": "checkpoint",
+    "case": "ff125hi250-both",
+    "status": "completed",
+    "exit_code": 0,
+    "samples": 1569859,
+    "payload_bytes": 1607535616,
+    "wave_payload_sha256": "6e87fb3dec2f29fe098ecf21ad9869714c81cd08d24b33c85e6f4655c9cd3be3",
+    "elapsed_s": 1585.4
+  },
+  {
+    "attempt": "checkpoint",
+    "case": "hi0-both",
+    "status": "completed",
+    "exit_code": 0,
+    "samples": 1453603,
+    "payload_bytes": 1488489472,
+    "wave_payload_sha256": "e43c13e92663bba09ba216c1a6c0249644d15da421032fee6639ec39c0f011e8",
+    "elapsed_s": 1098.1
+  },
+  {
+    "attempt": "checkpoint",
+    "case": "hi250-both",
+    "status": "completed",
+    "exit_code": 0,
+    "samples": 1614591,
+    "payload_bytes": 1653341184,
+    "wave_payload_sha256": "33545be329e926bf70b76943f164ed4645634d0bfd2b340611ef5e168be92406",
+    "elapsed_s": 1251.9
+  },
+  {
+    "attempt": "checkpoint",
+    "case": "lo250-both",
+    "status": "completed",
+    "exit_code": 0,
+    "samples": 1649155,
+    "payload_bytes": 1688734720,
+    "wave_payload_sha256": "2cd21026bf185bcc11b37454ee934381fb49a0423923d9114cd332cbafe372b7",
+    "elapsed_s": 1315.8
+  },
+  {
+    "attempt": "periodic-loss",
+    "case": "dt_5_2_ss250",
+    "status": "completed",
+    "exit_code": 0,
+    "samples": 58916,
+    "payload_bytes": 63157952,
+    "wave_payload_sha256": "7dd2238afffcb018542bc283215a685202d41a8ea86189b279e6eb7b0435ff0d"
+  },
+  {
+    "attempt": "periodic-loss",
+    "case": "dt_5_2_tt100",
+    "status": "completed",
+    "exit_code": 0,
+    "samples": 56925,
+    "payload_bytes": 61023600,
+    "wave_payload_sha256": "915f1475ecef5fd024286b966169b348e0c5521367a17f5fde3db832f6d6df7d"
+  },
+  {
+    "attempt": "periodic-loss",
+    "case": "dt_7_2_ss250",
+    "status": "completed",
+    "exit_code": 0,
+    "samples": 58892,
+    "payload_bytes": 63132224,
+    "wave_payload_sha256": "db1ab1252c4cc3fb31cafd8dfba2adc5ccc9c47fb750e6f65e1f03173a46fd64"
+  },
+  {
+    "attempt": "periodic-loss",
+    "case": "dt_7_2_tt100",
+    "status": "completed",
+    "exit_code": 0,
+    "samples": 57225,
+    "payload_bytes": 61345200,
+    "wave_payload_sha256": "55738e35ffa0fa72ed24fe96e57ea7b297512c352c3a9bba862157e7b3e1676e"
+  },
+  {
+    "attempt": "klt-periodic-replay",
+    "case": "dt_5_2_tt100",
+    "status": "completed",
+    "exit_code": 0,
+    "samples": 56925,
+    "payload_bytes": 61023600,
+    "wave_payload_sha256": "915f1475ecef5fd024286b966169b348e0c5521367a17f5fde3db832f6d6df7d",
+    "elapsed_s": 30.514
+  },
+  {
+    "attempt": "cancelled-refinement",
+    "case": "ff125hi250-both-half",
+    "status": "interrupted locally to free memory during concurrent waveform exports",
+    "last_progress_s": 6.01622e-05
+  },
+  {
+    "attempt": "refinement",
+    "case": "ff125hi250-both-half",
+    "status": "completed",
+    "exit_code": 0,
+    "samples": 1649703,
+    "payload_bytes": 1689295872,
+    "wave_payload_sha256": "09f438d5ec87a7fe82aa20ce34c6f4e6c498fae8d84b2a9fa1a7632f3ce0e595",
+    "elapsed_s": 918.676
+  },
+  {
+    "attempt": "refinement",
+    "case": "ff125hi250-both-quarter",
+    "status": "completed",
+    "exit_code": 0,
+    "samples": 1820185,
+    "payload_bytes": 1863869440,
+    "wave_payload_sha256": "95a5e4a382bc3e59d21c47c4c36a421d004b69f4e61f8e351e079f92442dd61b",
+    "elapsed_s": 1020.592
+  }
+]

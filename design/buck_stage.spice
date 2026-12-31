@@ -1,13 +1,13 @@
 * Open-loop SG13G2 synchronous buck: power switches, gate drivers and level
-* shifters. Nominal starting geometry (issue #3 milestone A); NOT sized.
+* shifters. Geometry selected for the full-filter characterization (issue #3 milestone B).
 *
 * Ports (die nodes): vin pgnd sw | vdd12 (1.20 V logic) | vdrv (pgnd + 2.4 V)
 *   vneg (vin - 2.4 V) | vcas (vin - 3.0 V cascode bias) | hscmd lscmd (1.2 V commands, high = switch on)
 * Matching schematic: design/buck_stage.sch
 
 * ---- power switches ---------------------------------------------------------
-XHS sw ghs vin vin sg13_hv_pmos w=16000u l=0.5u ng=1600 m=1
-XLS sw gls pgnd pgnd sg13_hv_nmos w=6000u l=0.6u ng=600 m=1
+XHS sw ghs vin vin sg13_hv_pmos w=24000u l=0.5u ng=2400 m=1
+XLS sw gls pgnd pgnd sg13_hv_nmos w=12000u l=0.6u ng=1200 m=1
 * Series gate resistors limit switch-node slew.
 Rsghs ghd ghs 10
 Rsgls gld gls 20
