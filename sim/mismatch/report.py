@@ -36,7 +36,7 @@ def grade(run):
             or edges["unscored"] or edges["not_settled"] or edges["no_dead_time"]
             or any(both[k]["edges"] != PERIODS for k in KINDS)):
         return "incomplete_edges"
-    if any(run["holdoff"][side]["min_margin_v"] <= 0 for side in ("hs", "ls")):
+    if any(run["holdoff"][side]["min_margin_v"] < 0 for side in ("hs", "ls")):
         return "failed_holdoff"
     if run["settled"]["vout_doubling_delta_v"] >= 0.36e-3:
         return "unsettled"

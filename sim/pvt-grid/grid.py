@@ -25,6 +25,7 @@ import re
 import resource
 import subprocess
 import sys
+import tempfile
 import time as clock
 from functools import cache
 from pathlib import Path
@@ -342,8 +343,15 @@ def main() -> int:
         out["sections"] = list(mos_mismatch(CORNERS[case["corner"]]).sections)
     began = clock.monotonic()
     wave = getattr(args, "wave", None)
+    scratch = None
     if args.command == "run":
-        work = outdir if seed is not None else outdir.parent / f"work-{name}"
+        work = outdir.parent / f"work-{name}"
+        if seed is not None:
+            work = outdir
+            if not args.keep_wave:
+                # A Spot partial-output snapshot must not upload the multi-GB raw file.
+                scratch = tempfile.TemporaryDirectory(prefix=f"work-{name}-", dir=outdir.parent.parent)
+                work = Path(scratch.name)
         work.mkdir(parents=True, exist_ok=True)
         wave = work / "wave.raw"
         log = outdir / f"{name}.log"
@@ -371,8 +379,13 @@ def main() -> int:
         out["failed"] = f"{type(exc).__name__}: {exc}"
     out["total_s"] = round(clock.monotonic() - began, 1)
     out["scorer_peak_rss_kb"] = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-    (outdir / f"{name}.json").write_text(json.dumps(out, indent=1) + "\n")
-    if args.command == "run" and not args.keep_wave:
+    result = outdir / f"{name}.json"
+    with tempfile.NamedTemporaryFile(mode="w", dir=outdir, delete=False, suffix=".tmp") as handle:
+        handle.write(json.dumps(out, indent=1) + "\n")
+    Path(handle.name).replace(result)
+    if scratch is not None:
+        scratch.cleanup()
+    elif args.command == "run" and not args.keep_wave:
         wave.unlink(missing_ok=True)
     print(name, out.get("failed", "ok"), out["total_s"], flush=True)
     return 0
