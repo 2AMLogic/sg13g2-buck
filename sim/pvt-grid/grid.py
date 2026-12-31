@@ -42,7 +42,7 @@ import screen  # noqa: E402
 from cases import BIAS_NOMINAL, CORNERS as PROCESS, LOADS, SELECTED, TEMPS, VINS  # noqa: E402
 from harness import commutation, gate_stress, toolchain  # noqa: E402
 from harness.corners import CORNERS, PvtPoint, mos_mismatch  # noqa: E402
-from harness.pdk import find_pdk  # noqa: E402
+from harness.pdk import Pdk, find_pdk  # noqa: E402
 from harness.runner import compose_deck, ngspice_version  # noqa: E402
 
 bench = screen.bench
@@ -105,8 +105,8 @@ def planned(case: dict, text: str):
     return tb, analyses, spec, plan
 
 
-def write_deck(case: dict, outdir: Path) -> Path:
-    pdk = find_pdk()
+def write_deck(case: dict, outdir: Path, pdk: Pdk | None = None) -> Path:
+    pdk = pdk or find_pdk()
     text = checkpoint.circuit(case)
     tb, analyses, _, plan = planned(case, text)
     tb.analyses, tb.measure = analyses, {}
@@ -325,15 +325,12 @@ def main() -> int:
     deck = write_deck(case, outdir)
     out = {"case": case, "deck_sha256": hashlib.sha256(deck.read_bytes()).hexdigest(),
            "source_commit": os.environ.get("RS_SOURCE_COMMIT", ""),
-           "pdk_version": next((f.read_text().strip() for f in (
-               pdk.path / ".fetched-version", pdk.path.parent / ".fetched-version")
-               if f.is_file()), None),
+           "pdk_version": pdk.version,
            "osdi_sha256": {n: hashlib.sha256((pdk.path / n).read_bytes()).hexdigest()
                            for n in pdk.osdi_rel},
            "ngspice": ngspice_version(),
            "instance": os.environ.get("EDA_INSTANCE_TYPE", platform.node())}
     if seed is not None:
-        out["pdk_version"] = pdk.version
         drifts = toolchain.check(pdk.version, out["ngspice"], platform.python_version())
         if drifts:
             raise SystemExit("\n".join(map(str, drifts)))

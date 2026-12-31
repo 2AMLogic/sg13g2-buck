@@ -6,8 +6,11 @@ import csv
 import hashlib
 import json
 import platform
+import re
 import sys
+import tempfile
 from functools import cache
+from itertools import zip_longest
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -16,6 +19,7 @@ sys.path.insert(0, str(HERE.parent / "pvt-grid"))
 import control
 import grid
 from harness import commutation, gate_stress, toolchain
+from harness.pdk import configured_pdk
 
 SEEDS = range(1, 201)
 KINDS = ("hs_off_ls_on", "ls_off_hs_on")
@@ -48,14 +52,30 @@ def grade(run):
     return "pass"
 
 
+def portable(deck):
+    """Deck lines without what depends on where the PDK is installed."""
+    lines = []
+    for line in deck.splitlines():
+        if line.startswith(b"* temp="):
+            line = line.split(b"  pdk=")[0]
+        elif line.lstrip().startswith((b".lib ", b".include ", b"pre_osdi ", b"osdi ")):
+            line = re.sub(rb'(?<=[ "])/[^"]*(?=/libs\.tech/)', b"<pdk>", line)
+        lines.append(line)
+    return lines
+
+
 @cache
-def expected_fixture(name):
-    """Cache B's selected circuit, temperature and solver cards for this tuple."""
-    case = grid.selected_cases()[name]
-    circuit = grid.checkpoint.circuit(case)
-    bench, analyses, _, _ = grid.planned(case, circuit)
-    setup = [f".temp {case['temp_c']}", *(f".options {option}" for option in bench.options)]
-    return circuit.encode(), [line.encode() for line in setup], [line.encode() for line in analyses]
+def reference_deck(name):
+    """The whole deck the grid writes for seed 1 of this tuple, portable across installs."""
+    with tempfile.TemporaryDirectory() as tmp:
+        path = grid.write_deck(grid.mismatch_case(name, 1), Path(tmp), configured_pdk())
+        return portable(path.read_bytes())
+
+
+def expected_deck(name, seed):
+    """Only the seed card differs between the samples of one tuple."""
+    card = f".options seed={seed}".encode()
+    return [card if line == b".options seed=1" else line for line in reference_deck(name)]
 
 
 def samples(controls, roots):
@@ -80,16 +100,17 @@ def samples(controls, roots):
             contents = deck.read_bytes()
             if hashlib.sha256(contents).hexdigest() != run["deck_sha256"]:
                 raise ValueError(f"{deck}: deck hash differs from the run")
-            lines = contents.splitlines()
-            circuit, setup, analyses = expected_fixture(name)
-            actual_setup = [line for line in lines if line.startswith((b".temp ", b".options "))]
-            transients = [line.strip() for line in lines if line.lstrip().startswith(b"tran ")]
-            if (circuit not in contents or actual_setup != [*setup, f".options seed={seed}".encode()]
-                    or transients != analyses):
-                raise ValueError(f"{deck}: circuit, temperature, seed or solver differs from the requested sample")
-            mos, cap = grid.mos_mismatch(grid.CORNERS[case["corner"]]).sections
-            sections = [line.rsplit(maxsplit=1)[-1].decode() for line in lines if line.startswith(b".lib ")]
-            if run["device_order"] != order or run["sections"] != [mos, cap] or sections != [mos, mos, cap]:
+            # Compare every line: a supply parameter or control command outside
+            # the circuit fragment changes the simulation just as much.
+            actual, expected = portable(contents), expected_deck(name, seed)
+            if actual != expected:
+                at, got, want = next((n, x, y) for n, (x, y) in enumerate(
+                    zip_longest(actual, expected, fillvalue=b"<end of deck>"), 1) if x != y)
+                raise ValueError(f"{deck}: differs from the requested sample at line {at}: "
+                                 f"{got[:80].decode(errors='replace')!r}, expected "
+                                 f"{want[:80].decode(errors='replace')!r}")
+            sections = list(grid.mos_mismatch(grid.CORNERS[case["corner"]]).sections)
+            if run["device_order"] != order or run["sections"] != sections:
                 raise ValueError(f"{path}: model sections or device order differ")
             if any(run[k] != controls[k] for k in ("pdk_version", "ngspice", "osdi_sha256")):
                 raise ValueError(f"{path}: toolchain differs from the live-model control")

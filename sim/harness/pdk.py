@@ -159,7 +159,11 @@ class Pdk:
 
     @property
     def version(self) -> str:
-        """Install revision from open_pdks, a release install or the batch image."""
+        """Install revision from open_pdks, a release install or the batch image.
+
+        A release install may record ``.fetched-version`` in the root above the
+        variant directory; markers inside the variant directory win over it.
+        """
         for marker in ("SOURCES", ".fetched-version"):
             candidate = self.path / marker
             if candidate.is_file():
@@ -172,6 +176,11 @@ class Pdk:
             if (isinstance(data, dict) and data.get("name") == self.variant
                     and isinstance(data.get("version"), str)):
                 return data["version"].strip() or "unknown"
+        marker = self.path.parent / ".fetched-version"
+        if marker.is_file():
+            lines = marker.read_text().strip().splitlines()
+            if lines:
+                return lines[0].strip()
         return "unknown"
 
     def provenance(self) -> dict:
@@ -245,6 +254,20 @@ def _is_valid_variant_dir(path: Path, files: dict) -> bool:
     rels = [files["model_lib_rel"]]
     rels += [rel for _, family in files.get("family_libs_rel", ()) for rel in family]
     return all((path / rel).is_file() for rel in rels)
+
+
+def configured_pdk(sim_dir: Path | None = None) -> Pdk:
+    """The configured model-file layout under a placeholder root, with no install.
+
+    For composing a reference deck to compare with one produced elsewhere. Its
+    paths do not exist, so it cannot be simulated.
+    """
+    sim_dir = sim_dir or SIM_DIR
+    config = _load_config(sim_dir)
+    variant = config.get("variant") or _require_config(config, "default_variant", sim_dir)
+    return Pdk(name=_require_config(config, "name", sim_dir), path=Path("/unlocated-pdk") / variant,
+               variant=variant, source="config", design_include_rel=config.get("design_include"),
+               **_model_files(config, sim_dir))
 
 
 def find_pdk(sim_dir: Path | None = None) -> Pdk:

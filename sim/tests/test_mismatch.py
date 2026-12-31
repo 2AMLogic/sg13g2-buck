@@ -117,10 +117,12 @@ def test_reconcile_all_seeds_and_refuse_duplicates(tmp_path, fake_pdk):
         report.samples({**model, "osdi_sha256": {"test": "different"}}, [tmp_path])
     # Stale decks can carry a valid hash and still exercise a different fixture.
     original = deck.read_text()
-    for old, new, diagnostic in (("mos_tt_mismatch\n", "mos_tt\n", "model sections"),
-                                 (".temp 27.0", ".temp 125.0", "temperature"),
-                                 ("305.0450u 0 1n", "305.0450u 0 5n", "solver"),
-                                 ("reltol=1e-4", "reltol=1e-3", "solver")):
+    for old, new, diagnostic in (("mos_tt_mismatch\n", "mos_tt\n", "mos_tt'"),
+                                 (".temp 27.0", ".temp 125.0", r"\.temp 125"),
+                                 ("305.0450u 0 1n", "305.0450u 0 5n", "0 5n"),
+                                 ("reltol=1e-4", "reltol=1e-3", "reltol=1e-3"),
+                                 (".param vdd_val=3.0", ".param vdd_val=2.7", "vdd_val=2.7"),
+                                 (".control\n", ".control\n  alterparam vdd_val=2.7\n", "alterparam")):
         assert old in original
         deck.write_text(original.replace(old, new, 1))
         sample["deck_sha256"] = hashlib.sha256(deck.read_bytes()).hexdigest()
@@ -133,3 +135,16 @@ def test_batch_image_pdk_marker(fake_pdk):
     (fake_pdk / ".fetched-version").unlink()
     (fake_pdk / ".pdk-store.json").write_text('{"name":"ihp-sg13g2","version":"0.3.0"}')
     assert grid.find_pdk().version == "0.3.0"
+
+
+def test_deck_from_another_install_is_accepted(tmp_path, fake_pdk):
+    deck = grid.write_deck(grid.mismatch_case(NOMINAL, 7), tmp_path)
+    assert str(fake_pdk) in deck.read_text()
+    assert report.portable(deck.read_bytes()) == report.expected_deck(NOMINAL, 7)
+
+
+def test_release_marker_above_the_variant_directory(fake_pdk):
+    (fake_pdk / ".fetched-version").rename(fake_pdk.parent / ".fetched-version")
+    assert grid.find_pdk().version == "0.3.0"
+    (fake_pdk / ".pdk-store.json").write_text('{"name":"ihp-sg13g2","version":"0.4.0"}')
+    assert grid.find_pdk().version == "0.4.0"  # the variant's own marker wins
