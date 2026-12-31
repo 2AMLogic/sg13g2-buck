@@ -12,6 +12,8 @@ Entries are grouped by date, newest first. Each entry references the merged PR o
 
 ### 2026-12-31
 
+- **PR #22**: design: hold the high-side switch off during the supply ramp (part of #3)
+- **PR #21**: Pilot the seeded SG13G2 dead-time mismatch campaign
 - **PR #19**: sim: preliminary power-path EM/resistance budget and the last two grid tuples (part of #3)
 - **PR #17**: sim: full-filter PVT/load grid with stress, loss and rated-load currents (part of #3)
 - **PR #15**: feat: select the buck stage from twelve full-filter startup runs
