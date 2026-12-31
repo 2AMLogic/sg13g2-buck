@@ -1,0 +1,52 @@
+{
+ "width": {
+  "job_id": "klt-sim-b39030954a72",
+  "units": 75,
+  "passed": 72,
+  "errored": 3,
+  "engine": "ngspice 47",
+  "runner_klt": "0.10.9",
+  "client_klt": "0.10.17.dev599+ge04fb861d590",
+  "instance": "c6i.4xlarge",
+  "pdk": "store:0.3.0"
+ },
+ "dead": {
+  "job_id": "klt-sim-e6165c121b37",
+  "units": 98,
+  "passed": 97,
+  "errored": 1,
+  "engine": "ngspice 47",
+  "runner_klt": "0.10.9",
+  "client_klt": "0.10.17.dev599+ge04fb861d590",
+  "instance": "c7i.4xlarge",
+  "pdk": "store:0.3.0"
+ },
+ "grid1": {
+  "job_id": "klt-sim-040ea296a83d",
+  "units": 135,
+  "passed": 135,
+  "errored": 0,
+  "engine": "ngspice 47",
+  "runner_klt": "0.10.9",
+  "client_klt": "0.10.17.dev599+ge04fb861d590",
+  "instance": "m6i.4xlarge",
+  "pdk": "store:0.3.0"
+ },
+ "grid2": {
+  "job_id": "klt-sim-717399eb9fbc",
+  "units": 199,
+  "passed": 199,
+  "errored": 0,
+  "engine": "ngspice 47",
+  "runner_klt": "0.10.9",
+  "client_klt": "0.10.17.dev599+ge04fb861d590",
+  "instance": "c7i.4xlarge",
+  "pdk": "store:0.3.0"
+ },
+ "startup": {
+  "job_id": "klt-sim-fb6aca2e94e3",
+  "units": 1,
+  "passed": 1,
+  "errored": 0
+ }
+}
