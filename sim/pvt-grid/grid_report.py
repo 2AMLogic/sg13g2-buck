@@ -4,6 +4,7 @@
     grid_report.py pack RESULTS RUNDIR [RETRYDIR]   # **/<id>.json -> cases.json.gz, traces
     grid_report.py convergence RESULTS RUNDIR...    # finer-step repeats against cases.json.gz
     grid_report.py merge RESULTS BASE OPTIONS... RUNDIR  # BASE plus option retries of its failures
+    grid_report.py compare BASE NEW        # per-tuple changes between two result sets
     grid_report.py tables RESULTS          # markdown: coverage, VIN, stress, edges, loss
 """
 
@@ -205,6 +206,48 @@ def row(cells) -> str:
 
 def table(head, rows) -> list[str]:
     return [row(head), "|" + "---|" * len(head), *map(row, rows), ""]
+
+
+def compare(base: Path, new: Path) -> list[str]:
+    """Change of every ``measures`` quantity, tuple by tuple, over the tuples
+    scored in both sets. A tuple scored in only one of them is named."""
+    old, cur = load(base), load(new)
+
+    def scored(cases):
+        return {n for n, r in cases.items() if "settled" in r and "failed" not in r}
+
+    both = [n for n in grid.GRID if n in scored(old) and n in scored(cur)]
+    out = [f"{len(both)} of {len(grid.GRID)} tuples are scored in both sets.", ""]
+    for label_, names in (("base", scored(old) - scored(cur)), ("new", scored(cur) - scored(old))):
+        if names:
+            out += [f"Scored only in {label_}: " + ", ".join(f"`{n}`" for n in sorted(names)) + ".",
+                    ""]
+    if not both:
+        return out
+    differ = [n for n in both
+              if old[n]["case"].get("solver_options") != cur[n]["case"].get("solver_options")
+              or old[n]["case"]["max_step_ns"] != cur[n]["case"]["max_step_ns"]]
+    if differ:
+        out += ["Solver settings differ in: " + ", ".join(f"`{n}`" for n in differ) + ".", ""]
+
+    def values(r):
+        s = r["settled"]
+        return {**measures(r), "VOUT mean (V)": s["vout_mean_v"],
+                "pin VIN min (V)": s["vin_pins_settled_v"]["min"],
+                "loss (mW)": s["power_w"]["loss"] * 1e3}
+
+    pairs = {n: (values(old[n]), values(cur[n])) for n in both}
+    rows = []
+    for q in pairs[both[0]][0]:
+        if q == "samples":
+            continue
+        delta = {n: b[q] - a[q] for n, (a, b) in pairs.items()}
+        worst = max(delta, key=lambda n: abs(delta[n]))
+        a, b = pairs[worst]
+        rows.append((q, f"{min(delta.values()):+.4g}", f"{max(delta.values()):+.4g}",
+                     f"`{worst}`", f"{a[q]:.6g}", f"{b[q]:.6g}"))
+    return out + table(["quantity", "lowest change", "highest change",
+                        "largest change in", "base", "new"], rows)
 
 
 def holdoff_section(good: dict) -> list[str]:
@@ -425,6 +468,8 @@ def main() -> None:
         if bool(batch.options) == bool(batch.option):
             parser.error("supply solver options as positional values or repeated --option flags")
         merge(batch.results, batch.base, batch.option or batch.options, batch.rundir)
+    elif command == "compare":
+        print("\n".join(compare(*map(Path, args))))
     elif command == "convergence":
         convergence(*map(Path, args))
     else:

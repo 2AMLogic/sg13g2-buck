@@ -32,6 +32,8 @@ python3 sim/pvt-grid/grid_report.py pack RESULTS ./run ./retry   # retry: failed
 python3 sim/pvt-grid/grid_report.py tables RESULTS
 ```
 
+`grid_report.py compare BASE NEW` reports the per-quantity change between two result sets over the tuples both scored, and names the tuples only one of them has.
+
 A failed start is retried once with `--max-step-ns 0.5` appended to the shard arguments; the first outcome stays in the packed result. Timestep convergence uses the same switch at 0.5 and 0.25 ns, compared with `grid_report.py convergence`.
 
 A tuple that still does not converge can be retried with extra solver options, such as `--option reltol=3e-4` appended to the shard arguments. They are recorded in the case and must also be run on a completed tuple to show their effect. Pass the same options in the same order to the merge command.
