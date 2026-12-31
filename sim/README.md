@@ -37,6 +37,8 @@ The `gear` integration and tight tolerances in `tb.json` are needed for converge
 
 [`startup-checkpoint/`](startup-checkpoint/README.md): full-filter start-up from zero at line, load, PVT and bias extremes, to choose dead time and soft-start length. The [selection record](startup-checkpoint/records/20261231-092633-1b703ab.md) reconciles the twelve points and links the longer nominal reference.
 
+[`pvt-grid/`](pvt-grid/README.md): the 135-tuple full-filter grid of milestone B, with stress, edges, loss and rated-load current traces. The [grid record](pvt-grid/records/20261231-134500-83323b2.md) lists out-of-envelope and non-convergent tuples.
+
 [`body-diode/`](body-diode/testbench/tb.json): imposed drain excursions that check the junction current the monitors read from the model against a series bulk ammeter. Not a commutation simulation.
 
 [`smoke/`](smoke/testbench/tb.json): one HV and one LV MOSFET of each polarity and a `cap_cmim`, showing the models load and simulate. Its supplies are bench supplies (2.5 V for HV, 1.2 V for LV), not `VIN`, and it says nothing about the converter.
