@@ -26,13 +26,13 @@ def test_bias_extremes_are_independent():
 
 
 def test_screen_circuit_sizes_only_the_power_switches_and_keeps_every_mosfet():
-    case = screen.full({"id": "x", "w_hs_um": 24000, "w_ls_um": 12000})
+    case = screen.full({"id": "x", "w_hs_um": 8000, "w_ls_um": 4500})
     text = screen.circuit(case)
     found = {d.name: d for d in gate_stress.devices(text)}
     original = {d.name: d for d in gate_stress.devices(screen.bench.DESIGN.read_text())}
     assert set(found) == set(original)
-    assert found["xhs"].w_m == pytest.approx(24000e-6)
-    assert found["xls"].w_m == pytest.approx(12000e-6)
+    assert found["xhs"].w_m == pytest.approx(8000e-6)
+    assert found["xls"].w_m == pytest.approx(4500e-6)
     assert all(found[n].w_m == original[n].w_m for n in found if n not in ("xhs", "xls"))
     assert "Lf psw" not in text and "Iload psw 0" in text
 

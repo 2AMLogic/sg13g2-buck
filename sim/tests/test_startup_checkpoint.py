@@ -49,3 +49,13 @@ def test_selected_geometry_and_command_schedule_reach_the_nominal_bench():
     stage = checkpoint.bench.DESIGN.read_text().strip()
     assert stage in checkpoint.circuit(case)
     assert stage in checkpoint.bench.fragment()
+
+
+@pytest.mark.parametrize("variant,step_ns", [("both-half", 0.5), ("both-quarter", 0.25)])
+def test_refinement_changes_only_solver_step(variant, step_ns):
+    base = checkpoint.make_case("ff125hi250-both")
+    fine = checkpoint.make_case(f"ff125hi250-{variant}")
+    assert fine == {**base, "id": fine["id"], "max_step_ns": step_ns}
+    assert checkpoint.circuit(fine) == checkpoint.circuit(base)
+    _, analyses, _, _ = checkpoint.planned(fine, checkpoint.circuit(fine))
+    assert analyses[0].split()[-1] == f"{step_ns:g}n"

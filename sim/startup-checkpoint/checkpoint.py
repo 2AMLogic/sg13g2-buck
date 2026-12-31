@@ -57,7 +57,8 @@ POINTS = {
 }
 #: variant: (commanded HS-off to LS-on ns, soft-start us, maximum solver step ns)
 VARIANTS = {"base": (5.0, 40.0, 1.0), "dt7": (7.0, 40.0, 1.0), "ss120": (5.0, 120.0, 1.0),
-            "both": (7.0, 120.0, 1.0), "fine": (5.0, 40.0, 0.5)}
+            "both": (7.0, 120.0, 1.0), "fine": (5.0, 40.0, 0.5),
+            "both-half": (7.0, 120.0, 0.5), "both-quarter": (7.0, 120.0, 0.25)}
 
 
 #: run as a second job after the first one lost these points to "timestep too small"
@@ -77,7 +78,7 @@ def grid_duty(corner: str, temp: float, vin: float, load: float) -> float:
 
 def make_case(name: str) -> dict:
     """``<point>-<variant>``, or ``nom-full`` for the 225 us reference."""
-    point, variant = name.split("-")
+    point, variant = name.split("-", 1)
     corner, temp, vin, load, signs = POINTS[point]
     dt_hl, soft, step = VARIANTS["base" if variant == "full" else variant]
     bias = dict(BIAS_NOMINAL)
