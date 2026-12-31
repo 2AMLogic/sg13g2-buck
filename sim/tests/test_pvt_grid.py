@@ -168,3 +168,11 @@ def test_merge_preserves_all_trace_sources_and_refuses_overwrite(tmp_path):
         grid_report.merge(tmp_path / "incomplete", base, "chosen", run)
     assert not (tmp_path / "incomplete").exists()
     assert (base / "cases.json.gz").read_bytes() == archive
+
+
+def test_holdoff_without_a_measurement_is_not_counted_as_held_off():
+    held = {"holdoff": {"hs": {"min_margin_v": -0.8}, "ls": {"min_margin_v": 0.2}}}
+    text = "\n".join(grid_report.holdoff_section({"a": held, "b": {}}))
+    assert "Recorded in 1 of 2" in text
+    assert "before the first command: 1 (`a`)" in text
+    assert "Recorded in 0 of 1" in "\n".join(grid_report.holdoff_section({"b": {}}))

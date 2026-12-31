@@ -34,6 +34,10 @@ XHN1 hqb hp pgnd pgnd sg13_hv_nmos w=40u l=0.6u ng=8 m=1
 XHN2 hq hn pgnd pgnd sg13_hv_nmos w=40u l=0.6u ng=8 m=1
 XHP1 hqb hq vdrv vdrv sg13_hv_pmos w=3u l=0.5u ng=1 m=1
 XHP2 hq hqb vdrv vdrv sg13_hv_pmos w=3u l=0.5u ng=1 m=1
+* Keeper: sets the latch to "high-side off" while the rails ramp. Without it the
+* latch state is undefined until vdd12 is up, and HS turned on at FF and SF
+* (record sim/mismatch/records/20261231-190932-a8475d5.md).
+Rkhq hq pgnd 500k
 
 * ---- shift into the vin-referenced domain (cross-coupled, cascoded) ---------
 * hq high pulls m1 low (towards vneg); cascodes stop m1/m2 falling to pgnd.

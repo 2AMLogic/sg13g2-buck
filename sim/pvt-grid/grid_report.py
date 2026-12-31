@@ -207,6 +207,27 @@ def table(head, rows) -> list[str]:
     return [row(head), "|" + "---|" * len(head), *map(row, rows), ""]
 
 
+def holdoff_section(good: dict) -> list[str]:
+    """Both switches before the first PWM command. A tuple without the
+    measurement is reported as unrecorded, never as held off."""
+    margins = {n: {side: r["holdoff"][side]["min_margin_v"] for side in ("hs", "ls")}
+               for n, r in good.items() if set(r.get("holdoff", ())) >= {"hs", "ls"}}
+    out = ["## Start-up hold-off", "",
+           f"Recorded in {len(margins)} of {len(good)} completed tuples."]
+    if margins:
+        failed = [n for n, m in margins.items() if min(m.values()) < 0]
+        out[-1] += (f" Tuples with a switch over threshold before the first command: "
+                    f"{len(failed)}"
+                    + (" (" + ", ".join(f"`{n}`" for n in failed) + ")" if failed else "") + ".")
+        out.append("")
+        rows = []
+        for side in ("hs", "ls"):
+            worst = min(margins, key=lambda n: margins[n][side])
+            rows.append((side.upper(), f"{margins[worst][side]:+.4f}", f"`{worst}`"))
+        return out + table(["switch", "smallest margin to threshold (V)", "case"], rows)
+    return out + [""]
+
+
 def tables(results: Path) -> list[str]:
     cases = load(results)
     good = {n: r for n, r in cases.items() if "settled" in r and "failed" not in r}
@@ -232,6 +253,7 @@ def tables(results: Path) -> list[str]:
     unsettled = [n for n, r in good.items()
                  if r["settled"]["vout_doubling_delta_v"] >= SETTLE_LIMIT]
     vout = [r["settled"]["vout_mean_v"] for r in good.values()]
+    out += holdoff_section(good)
     out += ["## Delivered VIN, load and settling", "",
             f"Settled package VIN is below {VIN_MIN:.2f} V in {len(low)} tuples and above "
             f"{VIN_MAX:.2f} V in {len(high)}. {len(set(low) | set(high))} tuples are out of the "
