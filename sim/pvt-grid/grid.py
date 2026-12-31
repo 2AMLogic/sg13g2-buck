@@ -37,10 +37,10 @@ import checkpoint  # noqa: E402  (also puts sim/ on the path)
 import nominal_loss  # noqa: E402
 import screen  # noqa: E402
 from cases import BIAS_NOMINAL, CORNERS as PROCESS, LOADS, SELECTED, TEMPS, VINS  # noqa: E402
-from harness import commutation, gate_stress  # noqa: E402
+from harness import commutation, gate_stress, toolchain  # noqa: E402
 from harness.corners import CORNERS, PvtPoint, mos_mismatch  # noqa: E402
 from harness.pdk import find_pdk  # noqa: E402
-from harness.runner import compose_deck  # noqa: E402
+from harness.runner import compose_deck, ngspice_version  # noqa: E402
 
 bench = screen.bench
 STOP = bench.T_STOP                       # 305.045 us, the long nominal run
@@ -321,10 +321,16 @@ def main() -> int:
                if f.is_file()), None),
            "osdi_sha256": {n: hashlib.sha256((pdk.path / n).read_bytes()).hexdigest()
                            for n in pdk.osdi_rel},
-           "ngspice": subprocess.run(["ngspice", "--version"], capture_output=True,
-                                     text=True).stdout.split("\n")[1].strip("* "),
+           "ngspice": ngspice_version(),
            "instance": os.environ.get("EDA_INSTANCE_TYPE", platform.node())}
     if seed is not None:
+        out["pdk_version"] = pdk.version
+        drifts = toolchain.check(pdk.version, out["ngspice"], platform.python_version())
+        if drifts:
+            raise SystemExit("\n".join(map(str, drifts)))
+        if not out["source_commit"]:
+            out["source_commit"] = subprocess.check_output(
+                ["git", "rev-parse", "HEAD"], cwd=SIM, text=True).strip()
         out["device_order"] = [d.name for d in gate_stress.devices(deck.read_text())]
         out["sections"] = list(mos_mismatch(CORNERS[case["corner"]]).sections)
     began = clock.monotonic()

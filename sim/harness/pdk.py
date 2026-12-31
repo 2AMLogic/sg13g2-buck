@@ -159,14 +159,19 @@ class Pdk:
 
     @property
     def version(self) -> str:
-        """Best-effort install revision: the first line of ``SOURCES``
-        (open_pdks) or ``.fetched-version`` (release installs)."""
+        """Install revision from open_pdks, a release install or the batch image."""
         for marker in ("SOURCES", ".fetched-version"):
             candidate = self.path / marker
             if candidate.is_file():
                 text = candidate.read_text().strip()
                 if text:
                     return text.splitlines()[0].strip()
+        marker = self.path / ".pdk-store.json"  # Spot batch image
+        if marker.is_file():
+            data = json.loads(marker.read_text())
+            if (isinstance(data, dict) and data.get("name") == self.variant
+                    and isinstance(data.get("version"), str)):
+                return data["version"].strip() or "unknown"
         return "unknown"
 
     def provenance(self) -> dict:
