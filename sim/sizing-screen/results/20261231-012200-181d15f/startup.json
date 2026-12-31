@@ -1,0 +1,3478 @@
+{
+ "duty": 0.4133,
+ "selected": {
+  "w_hs_um": 24000,
+  "w_ls_um": 12000,
+  "dt_hl_ns": 5.0,
+  "dt_lh_ns": 2.0
+ },
+ "deck_sha256": "de3463d45a9d7f93654796469269e4825f5b3e4d64ac168ec07a12dba7cddec4",
+ "measurements": {
+  "vout_avg_v": 1.201731,
+  "vout_doubling_delta_mv": 0.016,
+  "vout_short_v": 1.201747,
+  "vout_pp_mv": 3.165,
+  "vout_peak_v": 1.3073,
+  "il_avg_ma": 100.294,
+  "il_rms_ma": 102.736,
+  "il_max_ma": 140.5229,
+  "il_min_ma": 61.07828,
+  "il_startup_peak_ma": 522.3585,
+  "sw_below_pgnd_v": -2.078935,
+  "sw_above_vin_v": 0.007168929,
+  "sw_below_pgnd_settled_v": -1.977136,
+  "sw_above_vin_settled_v": -0.01863812,
+  "vin_pins_min_v": 2.777872,
+  "vin_pins_max_v": 3.202234,
+  "vin_pins_min_settled_v": 2.937158,
+  "vin_pins_max_settled_v": 3.06408,
+  "vin_pins_avg_settled_v": 2.999578,
+  "pin_mw": 126.5375,
+  "pout_mw": 120.3465
+ },
+ "commutation": {
+  "devices": {
+   "high": "xhs",
+   "low": "xls"
+  },
+  "settled_from_s": 0.000125,
+  "total_overlap_s": 0.0,
+  "holdoff": {
+   "hs": {
+    "device": "xhs",
+    "max_drive_v": 0.15125260628230786,
+    "min_margin_v": 0.4703710852081384,
+    "time_s": 4.1882642316065557e-07
+   },
+   "ls": {
+    "device": "xls",
+    "max_drive_v": 0.01317383342712103,
+    "min_margin_v": 0.6275738467420099,
+    "time_s": 3.9712974341638406e-07
+   }
+  },
+  "gates": {
+   "hs": {
+    "device": "xhs",
+    "drive_min_v": -0.08131940131240656,
+    "drive_max_v": 2.4109086235016455,
+    "vth_min_v": 0.19470733970334023,
+    "vth_max_v": 0.8905831204523909
+   },
+   "ls": {
+    "device": "xls",
+    "drive_min_v": -0.5906187255879972,
+    "drive_max_v": 2.4267195225123297,
+    "vth_min_v": 0.37771666659238157,
+    "vth_max_v": 0.8140349345273246
+   }
+  },
+  "summary": {
+   "hs_off_ls_on/all": {
+    "edges": 444,
+    "worst_q_c": 1.0551427259328477e-15,
+    "worst_q_time_s": 3.0301000000000004e-06,
+    "worst_overlap_s": 0.0,
+    "worst_overlap_incl_vgd_s": 1.708759118760193e-09,
+    "dead_time_min_s": 4.8657623327101433e-11,
+    "dead_time_max_s": 2.3837479291356246e-09,
+    "edges_without_dead_time": 0,
+    "edges_not_settled": 0,
+    "meets_overlap": true,
+    "meets_q": true,
+    "representative": {
+     "kind": "hs_off_ls_on",
+     "command_off_s": 0.00022470675,
+     "command_on_s": 0.00022471175,
+     "settled_window": true,
+     "gates_settled": true,
+     "start_s": 0.00022470175000000001,
+     "stop_s": 0.00022473175,
+     "dead_time_s": 2.250552170486716e-09,
+     "overlap_s": 0.0,
+     "overlap_incl_vgd_s": 0.0,
+     "q_c": 1.216831848123922e-18,
+     "i_l_start_a": 0.13516983316058348,
+     "i_l_stop_a": 0.1333186546792189,
+     "q_hs_ch_c": 1.3786229841182032e-09,
+     "q_hs_junction_c": -2.7900160903802806e-19,
+     "q_ls_ch_c": -2.578626943395597e-09,
+     "q_ls_junction_c": 7.32540870799697e-14,
+     "q_l_c": 4.0900672531712985e-09,
+     "q_csw_c": -1.4881969795120705e-11,
+     "q_disp_c": 1.1786210149629628e-10,
+     "peak_disp_a": 0.06347207207761608,
+     "peak_hs_ch_a": 0.13848391371664193,
+     "peak_ls_ch_a": 1.391895660289264e-10,
+     "sw_min_v": -1.9735705437665372,
+     "sw_above_vin_max_v": -0.036035848287267136,
+     "status": "complete"
+    }
+   },
+   "hs_off_ls_on/settled": {
+    "edges": 200,
+    "worst_q_c": 1.2171116293652278e-18,
+    "worst_q_time_s": 0.00015220675,
+    "worst_overlap_s": 0.0,
+    "worst_overlap_incl_vgd_s": 0.0,
+    "dead_time_min_s": 2.249567690275605e-09,
+    "dead_time_max_s": 2.25087179331427e-09,
+    "edges_without_dead_time": 0,
+    "edges_not_settled": 0,
+    "meets_overlap": true,
+    "meets_q": true,
+    "representative": {
+     "kind": "hs_off_ls_on",
+     "command_off_s": 0.00022470675,
+     "command_on_s": 0.00022471175,
+     "settled_window": true,
+     "gates_settled": true,
+     "start_s": 0.00022470175000000001,
+     "stop_s": 0.00022473175,
+     "dead_time_s": 2.250552170486716e-09,
+     "overlap_s": 0.0,
+     "overlap_incl_vgd_s": 0.0,
+     "q_c": 1.216831848123922e-18,
+     "i_l_start_a": 0.13516983316058348,
+     "i_l_stop_a": 0.1333186546792189,
+     "q_hs_ch_c": 1.3786229841182032e-09,
+     "q_hs_junction_c": -2.7900160903802806e-19,
+     "q_ls_ch_c": -2.578626943395597e-09,
+     "q_ls_junction_c": 7.32540870799697e-14,
+     "q_l_c": 4.0900672531712985e-09,
+     "q_csw_c": -1.4881969795120705e-11,
+     "q_disp_c": 1.1786210149629628e-10,
+     "peak_disp_a": 0.06347207207761608,
+     "peak_hs_ch_a": 0.13848391371664193,
+     "peak_ls_ch_a": 1.391895660289264e-10,
+     "sw_min_v": -1.9735705437665372,
+     "sw_above_vin_max_v": -0.036035848287267136,
+     "status": "complete"
+    }
+   },
+   "ls_off_hs_on/all": {
+    "edges": 444,
+    "worst_q_c": 5.76223181940891e-11,
+    "worst_q_time_s": 3.19981e-05,
+    "worst_overlap_s": 0.0,
+    "worst_overlap_incl_vgd_s": 6.471549769223665e-10,
+    "dead_time_min_s": 2.351962186139078e-09,
+    "dead_time_max_s": 2.4261580421411485e-09,
+    "edges_without_dead_time": 0,
+    "edges_not_settled": 0,
+    "meets_overlap": true,
+    "meets_q": true,
+    "representative": {
+     "kind": "ls_off_hs_on",
+     "command_off_s": 0.00022499810000000002,
+     "command_on_s": 0.0002250001,
+     "settled_window": true,
+     "gates_settled": true,
+     "start_s": 0.00022499310000000003,
+     "stop_s": 0.0002250201,
+     "dead_time_s": 2.3849644633874324e-09,
+     "overlap_s": 0.0,
+     "overlap_incl_vgd_s": 2.9838683793956385e-10,
+     "q_c": 3.670600062469446e-11,
+     "i_l_start_a": 0.06445947820984206,
+     "i_l_stop_a": 0.0676864734830261,
+     "q_hs_ch_c": 1.2334640241850603e-09,
+     "q_hs_junction_c": -1.4072381300787052e-19,
+     "q_ls_ch_c": -6.266433282234613e-10,
+     "q_ls_junction_c": 4.492914080332172e-18,
+     "q_l_c": 1.727971781690437e-09,
+     "q_csw_c": 1.466609196680469e-11,
+     "q_disp_c": -1.1746948338491793e-10,
+     "peak_disp_a": -0.07963896068750419,
+     "peak_hs_ch_a": 0.23461104053850718,
+     "peak_ls_ch_a": 0.07613853099095778,
+     "sw_min_v": -0.8230903495525814,
+     "sw_above_vin_max_v": -0.01877790906558552,
+     "status": "complete"
+    }
+   },
+   "ls_off_hs_on/settled": {
+    "edges": 200,
+    "worst_q_c": 3.7015790838464834e-11,
+    "worst_q_time_s": 0.00012899810000000002,
+    "worst_overlap_s": 0.0,
+    "worst_overlap_incl_vgd_s": 2.9991395849571287e-10,
+    "dead_time_min_s": 2.384788956453143e-09,
+    "dead_time_max_s": 2.3850025401611543e-09,
+    "edges_without_dead_time": 0,
+    "edges_not_settled": 0,
+    "meets_overlap": true,
+    "meets_q": true,
+    "representative": {
+     "kind": "ls_off_hs_on",
+     "command_off_s": 0.00022499810000000002,
+     "command_on_s": 0.0002250001,
+     "settled_window": true,
+     "gates_settled": true,
+     "start_s": 0.00022499310000000003,
+     "stop_s": 0.0002250201,
+     "dead_time_s": 2.3849644633874324e-09,
+     "overlap_s": 0.0,
+     "overlap_incl_vgd_s": 2.9838683793956385e-10,
+     "q_c": 3.670600062469446e-11,
+     "i_l_start_a": 0.06445947820984206,
+     "i_l_stop_a": 0.0676864734830261,
+     "q_hs_ch_c": 1.2334640241850603e-09,
+     "q_hs_junction_c": -1.4072381300787052e-19,
+     "q_ls_ch_c": -6.266433282234613e-10,
+     "q_ls_junction_c": 4.492914080332172e-18,
+     "q_l_c": 1.727971781690437e-09,
+     "q_csw_c": 1.466609196680469e-11,
+     "q_disp_c": -1.1746948338491793e-10,
+     "peak_disp_a": -0.07963896068750419,
+     "peak_hs_ch_a": 0.23461104053850718,
+     "peak_ls_ch_a": 0.07613853099095778,
+     "sw_min_v": -0.8230903495525814,
+     "sw_above_vin_max_v": -0.01877790906558552,
+     "status": "complete"
+    }
+   }
+  }
+ },
+ "samples": 2280551,
+ "duration_s": 0.00022504500000000002,
+ "devices": [
+  {
+   "device": "xhs",
+   "model": "sg13_hv_pmos",
+   "w_m": 0.024,
+   "l_m": 5e-07,
+   "mult": 1.0,
+   "temp_c": 27.0,
+   "limit_v": 3.3,
+   "peak_v": 2.4109564715287997,
+   "time_s": 6.536532836879029e-06,
+   "violation": false,
+   "rule": "IHP-PS1.2-2.5-VGS",
+   "quantities": {
+    "VGS": {
+     "min_v": -2.4109564715287997,
+     "min_time_s": 6.536532836879029e-06,
+     "max_v": 0.12428597234216854,
+     "max_time_s": 5.9502759351955495e-05,
+     "status": "unqualified",
+     "rule": "IHP-PS1.2-2.5-VGS",
+     "limit_v": 3.3,
+     "reason": "opposite-polarity VGS has no rating"
+    },
+    "VGD": {
+     "min_v": -2.405718268698195,
+     "min_time_s": 5.951884473523805e-05,
+     "max_v": 4.764287071143714,
+     "max_time_s": 8.544002046526094e-06,
+     "status": "unqualified"
+    },
+    "VDS": {
+     "min_v": -5.213859029971148,
+     "min_time_s": 1.4066533941184715e-05,
+     "max_v": 0.007168929195606744,
+     "max_time_s": 5.950891276922349e-05,
+     "status": "unqualified"
+    },
+    "VBS": {
+     "min_v": 0.0,
+     "min_time_s": 0.0,
+     "max_v": 0.0,
+     "max_time_s": 0.0,
+     "status": "unqualified"
+    },
+    "VDB": {
+     "min_v": -5.213859029971148,
+     "min_time_s": 1.4066533941184715e-05,
+     "max_v": 0.007168929195606744,
+     "max_time_s": 5.950891276922349e-05,
+     "status": "unqualified"
+    }
+   },
+   "junctions": {
+    "drain": {
+     "status": "unqualified",
+     "peak_forward_v": 0.007168929195606744,
+     "peak_a": 3.339118051402145e-12,
+     "peak_time_s": 5.9506393122407676e-05,
+     "charge_c": 2.945934423715516e-18,
+     "pulses": 0,
+     "max_width_s": 0.0,
+     "forward_time_s": 0,
+     "max_pulse_charge_c": 0.0,
+     "repetition_hz": null,
+     "peak_a_per_um_width": 1.3912991880842271e-16
+    },
+    "source": {
+     "status": "unqualified",
+     "peak_forward_v": -0.0,
+     "peak_a": 0.009388698125939775,
+     "peak_time_s": 3.218068508216842e-05,
+     "charge_c": 1.700966130332902e-10,
+     "pulses": 0,
+     "max_width_s": 0.0,
+     "forward_time_s": 0,
+     "max_pulse_charge_c": 0.0,
+     "repetition_hz": null,
+     "peak_a_per_um_width": 3.9119575524749066e-07
+    }
+   }
+  },
+  {
+   "device": "xls",
+   "model": "sg13_hv_nmos",
+   "w_m": 0.012,
+   "l_m": 6e-07,
+   "mult": 1.0,
+   "temp_c": 27.0,
+   "limit_v": 3.3,
+   "peak_v": 2.4267195225123297,
+   "time_s": 0.00021449907638949295,
+   "violation": false,
+   "rule": "IHP-PS1.2-2.4-VGS",
+   "quantities": {
+    "VGS": {
+     "min_v": -0.6581171725143788,
+     "min_time_s": 3.2180827496709765e-05,
+     "max_v": 2.4267195225123297,
+     "max_time_s": 0.00021449907638949295,
+     "status": "unqualified",
+     "rule": "IHP-PS1.2-2.4-VGS",
+     "limit_v": 3.3,
+     "reason": "opposite-polarity VGS has no rating"
+    },
+    "VGD": {
+     "min_v": -3.7551282032928355,
+     "min_time_s": 3.200590063963697e-05,
+     "max_v": 2.5126619749504124,
+     "max_time_s": 3.199907234894692e-05,
+     "status": "unqualified"
+    },
+    "VDS": {
+     "min_v": -2.0789350490373257,
+     "min_time_s": 1.3061477347701118e-05,
+     "max_v": 3.8901177948131913,
+     "max_time_s": 3.200582430118797e-05,
+     "status": "unqualified"
+    },
+    "VBS": {
+     "min_v": 0.0,
+     "min_time_s": 0.0,
+     "max_v": 0.0,
+     "max_time_s": 0.0,
+     "status": "unqualified"
+    },
+    "VDB": {
+     "min_v": -2.0789350490373257,
+     "min_time_s": 1.3061477347701118e-05,
+     "max_v": 3.8901177948131913,
+     "max_time_s": 3.200582430118797e-05,
+     "status": "unqualified"
+    }
+   },
+   "junctions": {
+    "drain": {
+     "status": "unqualified",
+     "peak_forward_v": 2.0789350490373257,
+     "peak_a": 0.0019967874041178684,
+     "peak_time_s": 3.0171080525025514e-05,
+     "charge_c": 1.3325394909764712e-10,
+     "pulses": 866,
+     "max_width_s": 2.533673769277063e-09,
+     "forward_time_s": 1.2357608738743014e-06,
+     "max_pulse_charge_c": 1.942940154694254e-12,
+     "repetition_hz": 3905196.4163002265,
+     "peak_a_per_um_width": 1.663989503431557e-07
+    },
+    "source": {
+     "status": "unqualified",
+     "peak_forward_v": 0.0,
+     "peak_a": 0.0026480015743942354,
+     "peak_time_s": 3.0036055785998175e-06,
+     "charge_c": 5.146053078446314e-12,
+     "pulses": 0,
+     "max_width_s": 0.0,
+     "forward_time_s": 0,
+     "max_pulse_charge_c": 0.0,
+     "repetition_hz": null,
+     "peak_a_per_um_width": 2.2066679786618627e-07
+    }
+   }
+  },
+  {
+   "device": "xhap",
+   "model": "sg13_lv_pmos",
+   "w_m": 8e-06,
+   "l_m": 1.3e-07,
+   "mult": 1.0,
+   "temp_c": 27.0,
+   "limit_v": 1.65,
+   "peak_v": 1.200073039675944,
+   "time_s": 2.916352400022342e-05,
+   "violation": false,
+   "rule": "IHP-PS1.2-2.2-VGS",
+   "quantities": {
+    "VGS": {
+     "min_v": -1.200073039675944,
+     "min_time_s": 2.916352400022342e-05,
+     "max_v": 0.0010301111984780675,
+     "max_time_s": 6.1000288675541864e-05,
+     "status": "unqualified",
+     "rule": "IHP-PS1.2-2.2-VGS",
+     "limit_v": 1.65,
+     "reason": "opposite-polarity VGS has no rating; rated at 125 C only"
+    },
+    "VGD": {
+     "min_v": -1.200230003445994,
+     "min_time_s": 6.033671370214571e-06,
+     "max_v": 1.2013465993085686,
+     "max_time_s": 4.5001013664617565e-05,
+     "status": "unqualified"
+    },
+    "VDS": {
+     "min_v": -1.209739642731178,
+     "min_time_s": 1.5066477542129202e-05,
+     "max_v": 0.012798609759464341,
+     "max_time_s": 0.00012550007222925433,
+     "status": "unqualified"
+    },
+    "VBS": {
+     "min_v": 0.0,
+     "min_time_s": 0.0,
+     "max_v": 0.0,
+     "max_time_s": 0.0,
+     "status": "unqualified"
+    },
+    "VDB": {
+     "min_v": -1.209739642731178,
+     "min_time_s": 1.5066477542129202e-05,
+     "max_v": 0.012798609759464341,
+     "max_time_s": 0.00012550007222925433,
+     "status": "unqualified"
+    }
+   },
+   "junctions": {
+    "drain": {
+     "status": "unqualified",
+     "peak_forward_v": 0.012798609759464341,
+     "peak_a": 3.633350796055207e-15,
+     "peak_time_s": 0.00012550007222925433,
+     "charge_c": 1.396248568674756e-22,
+     "pulses": 0,
+     "max_width_s": 0.0,
+     "forward_time_s": 0,
+     "max_pulse_charge_c": 0.0,
+     "repetition_hz": null,
+     "peak_a_per_um_width": 4.541688495069008e-16
+    },
+    "source": {
+     "status": "unqualified",
+     "peak_forward_v": -0.0,
+     "peak_a": 0.0,
+     "peak_time_s": 0.0,
+     "charge_c": 0.0,
+     "pulses": 0,
+     "max_width_s": 0.0,
+     "forward_time_s": 0,
+     "max_pulse_charge_c": 0.0,
+     "repetition_hz": null,
+     "peak_a_per_um_width": 0.0
+    }
+   }
+  },
+  {
+   "device": "xhan",
+   "model": "sg13_lv_nmos",
+   "w_m": 4e-06,
+   "l_m": 1.3e-07,
+   "mult": 1.0,
+   "temp_c": 27.0,
+   "limit_v": 1.65,
+   "peak_v": 1.2000000000000002,
+   "time_s": 3.0002000000000005e-06,
+   "violation": false,
+   "rule": "IHP-PS1.2-2.1-VGS",
+   "quantities": {
+    "VGS": {
+     "min_v": 0.0,
+     "min_time_s": 0.0,
+     "max_v": 1.2000000000000002,
+     "max_time_s": 3.0002000000000005e-06,
+     "status": "unqualified",
+     "rule": "IHP-PS1.2-2.1-VGS",
+     "limit_v": 1.65,
+     "reason": "rated at 125 C only"
+    },
+    "VGD": {
+     "min_v": -1.200230003445994,
+     "min_time_s": 6.033671370214571e-06,
+     "max_v": 1.2013465993085686,
+     "max_time_s": 4.5001013664617565e-05,
+     "status": "unqualified"
+    },
+    "VDS": {
+     "min_v": -0.00977122712465127,
+     "min_time_s": 1.5066477542129202e-05,
+     "max_v": 1.2128627241504026,
+     "max_time_s": 0.00012550007222925433,
+     "status": "unqualified"
+    },
+    "VBS": {
+     "min_v": 0.0,
+     "min_time_s": 0.0,
+     "max_v": 0.0,
+     "max_time_s": 0.0,
+     "status": "unqualified"
+    },
+    "VDB": {
+     "min_v": -0.00977122712465127,
+     "min_time_s": 1.5066477542129202e-05,
+     "max_v": 1.2128627241504026,
+     "max_time_s": 0.00012550007222925433,
+     "status": "unqualified"
+    }
+   },
+   "junctions": {
+    "drain": {
+     "status": "unqualified",
+     "peak_forward_v": 0.00977122712465127,
+     "peak_a": 7.8194792621674e-17,
+     "peak_time_s": 1.5066477542129202e-05,
+     "charge_c": 2.331595708779658e-24,
+     "pulses": 0,
+     "max_width_s": 0.0,
+     "forward_time_s": 0,
+     "max_pulse_charge_c": 0.0,
+     "repetition_hz": null,
+     "peak_a_per_um_width": 1.95486981554185e-17
+    },
+    "source": {
+     "status": "unqualified",
+     "peak_forward_v": 0.0,
+     "peak_a": 0.0,
+     "peak_time_s": 0.0,
+     "charge_c": 0.0,
+     "pulses": 0,
+     "max_width_s": 0.0,
+     "forward_time_s": 0,
+     "max_pulse_charge_c": 0.0,
+     "repetition_hz": null,
+     "peak_a_per_um_width": 0.0
+    }
+   }
+  },
+  {
+   "device": "xhbp",
+   "model": "sg13_lv_pmos",
+   "w_m": 8e-06,
+   "l_m": 1.3e-07,
+   "mult": 1.0,
+   "temp_c": 27.0,
+   "limit_v": 1.65,
+   "peak_v": 1.209739642731178,
+   "time_s": 1.5066477542129202e-05,
+   "violation": false,
+   "rule": "IHP-PS1.2-2.2-VGS",
+   "quantities": {
+    "VGS": {
+     "min_v": -1.209739642731178,
+     "min_time_s": 1.5066477542129202e-05,
+     "max_v": 0.012798609759464341,
+     "max_time_s": 0.00012550007222925433,
+     "status": "unqualified",
+     "rule": "IHP-PS1.2-2.2-VGS",
+     "limit_v": 1.65,
+     "reason": "opposite-polarity VGS has no rating; rated at 125 C only"
+    },
+    "VGD": {
+     "min_v": -1.2096005156848335,
+     "min_time_s": 1.1549030766398842e-05,
+     "max_v": 1.2127974179626628,
+     "max_time_s": 3.0000741767308753e-06,
+     "status": "unqualified"
+    },
+    "VDS": {
+     "min_v": -1.2198948024598846,
+     "min_time_s": 1.5000187405805425e-05,
+     "max_v": 0.020521601355389718,
+     "max_time_s": 4.220654570271133e-05,
+     "status": "unqualified"
+    },
+    "VBS": {
+     "min_v": 0.0,
+     "min_time_s": 0.0,
+     "max_v": 0.0,
+     "max_time_s": 0.0,
+     "status": "unqualified"
+    },
+    "VDB": {
+     "min_v": -1.2198948024598846,
+     "min_time_s": 1.5000187405805425e-05,
+     "max_v": 0.020521601355389718,
+     "max_time_s": 4.220654570271133e-05,
+     "status": "unqualified"
+    }
+   },
+   "junctions": {
+    "drain": {
+     "status": "unqualified",
+     "peak_forward_v": 0.020521601355389718,
+     "peak_a": 6.148401494319288e-15,
+     "peak_time_s": 4.220654570271133e-05,
+     "charge_c": 1.3342357084630238e-22,
+     "pulses": 0,
+     "max_width_s": 0.0,
+     "forward_time_s": 0,
+     "max_pulse_charge_c": 0.0,
+     "repetition_hz": null,
+     "peak_a_per_um_width": 7.68550186789911e-16
+    },
+    "source": {
+     "status": "unqualified",
+     "peak_forward_v": -0.0,
+     "peak_a": 0.0,
+     "peak_time_s": 0.0,
+     "charge_c": 0.0,
+     "pulses": 0,
+     "max_width_s": 0.0,
+     "forward_time_s": 0,
+     "max_pulse_charge_c": 0.0,
+     "repetition_hz": null,
+     "peak_a_per_um_width": 0.0
+    }
+   }
+  },
+  {
+   "device": "xhbn",
+   "model": "sg13_lv_nmos",
+   "w_m": 4e-06,
+   "l_m": 1.3e-07,
+   "mult": 1.0,
+   "temp_c": 27.0,
+   "limit_v": 1.65,
+   "peak_v": 1.2128627241504026,
+   "time_s": 0.00012550007222925433,
+   "violation": false,
+   "rule": "IHP-PS1.2-2.1-VGS",
+   "quantities": {
+    "VGS": {
+     "min_v": -0.00977122712465127,
+     "min_time_s": 1.5066477542129202e-05,
+     "max_v": 1.2128627241504026,
+     "max_time_s": 0.00012550007222925433,
+     "status": "unqualified",
+     "rule": "IHP-PS1.2-2.1-VGS",
+     "limit_v": 1.65,
+     "reason": "opposite-polarity VGS has no rating; rated at 125 C only"
+    },
+    "VGD": {
+     "min_v": -1.2096005156848335,
+     "min_time_s": 1.1549030766398842e-05,
+     "max_v": 1.2127974179626628,
+     "max_time_s": 3.0000741767308753e-06,
+     "status": "unqualified"
+    },
+    "VDS": {
+     "min_v": -0.019888075636579836,
+     "min_time_s": 1.5000187405805425e-05,
+     "max_v": 1.2200137052550066,
+     "max_time_s": 0.0001117068179645063,
+     "status": "unqualified"
+    },
+    "VBS": {
+     "min_v": 0.0,
+     "min_time_s": 0.0,
+     "max_v": 0.0,
+     "max_time_s": 0.0,
+     "status": "unqualified"
+    },
+    "VDB": {
+     "min_v": -0.019888075636579836,
+     "min_time_s": 1.5000187405805425e-05,
+     "max_v": 1.2200137052550066,
+     "max_time_s": 0.0001117068179645063,
+     "status": "unqualified"
+    }
+   },
+   "junctions": {
+    "drain": {
+     "status": "unqualified",
+     "peak_forward_v": 0.019888075636579836,
+     "peak_a": 1.7088783698707598e-16,
+     "peak_time_s": 1.5000187405805425e-05,
+     "charge_c": 3.1801152106507294e-24,
+     "pulses": 0,
+     "max_width_s": 0.0,
+     "forward_time_s": 0,
+     "max_pulse_charge_c": 0.0,
+     "repetition_hz": null,
+     "peak_a_per_um_width": 4.2721959246768995e-17
+    },
+    "source": {
+     "status": "unqualified",
+     "peak_forward_v": 0.0,
+     "peak_a": 0.0,
+     "peak_time_s": 0.0,
+     "charge_c": 0.0,
+     "pulses": 0,
+     "max_width_s": 0.0,
+     "forward_time_s": 0,
+     "max_pulse_charge_c": 0.0,
+     "repetition_hz": null,
+     "peak_a_per_um_width": 0.0
+    }
+   }
+  },
+  {
+   "device": "xlap",
+   "model": "sg13_lv_pmos",
+   "w_m": 8e-06,
+   "l_m": 1.3e-07,
+   "mult": 1.0,
+   "temp_c": 27.0,
+   "limit_v": 1.65,
+   "peak_v": 1.2000721679971742,
+   "time_s": 3.0000956939853e-06,
+   "violation": false,
+   "rule": "IHP-PS1.2-2.2-VGS",
+   "quantities": {
+    "VGS": {
+     "min_v": -1.2000721679971742,
+     "min_time_s": 3.0000956939853e-06,
+     "max_v": 0.0010409534596442782,
+     "max_time_s": 2.0606389231583256e-05,
+     "status": "unqualified",
+     "rule": "IHP-PS1.2-2.2-VGS",
+     "limit_v": 1.65,
+     "reason": "opposite-polarity VGS has no rating; rated at 125 C only"
+    },
+    "VGD": {
+     "min_v": -1.2000606824792355,
+     "min_time_s": 3.0001293016786074e-06,
+     "max_v": 1.2001219133853316,
+     "max_time_s": 5.9713549562663364e-05,
+     "status": "unqualified"
+    },
+    "VDS": {
+     "min_v": -1.2097237881317269,
+     "min_time_s": 5.4980672448145265e-06,
+     "max_v": 0.012988836913884416,
+     "max_time_s": 2.8660375556319218e-05,
+     "status": "unqualified"
+    },
+    "VBS": {
+     "min_v": 0.0,
+     "min_time_s": 0.0,
+     "max_v": 0.0,
+     "max_time_s": 0.0,
+     "status": "unqualified"
+    },
+    "VDB": {
+     "min_v": -1.2097237881317269,
+     "min_time_s": 5.4980672448145265e-06,
+     "max_v": 0.012988836913884416,
+     "max_time_s": 2.8660375556319218e-05,
+     "status": "unqualified"
+    }
+   },
+   "junctions": {
+    "drain": {
+     "status": "unqualified",
+     "peak_forward_v": 0.012988836913884416,
+     "peak_a": 3.6920756768943026e-15,
+     "peak_time_s": 2.8660375556319218e-05,
+     "charge_c": 1.1833915176288684e-22,
+     "pulses": 0,
+     "max_width_s": 0.0,
+     "forward_time_s": 0,
+     "max_pulse_charge_c": 0.0,
+     "repetition_hz": null,
+     "peak_a_per_um_width": 4.615094596117878e-16
+    },
+    "source": {
+     "status": "unqualified",
+     "peak_forward_v": -0.0,
+     "peak_a": 0.0,
+     "peak_time_s": 0.0,
+     "charge_c": 0.0,
+     "pulses": 0,
+     "max_width_s": 0.0,
+     "forward_time_s": 0,
+     "max_pulse_charge_c": 0.0,
+     "repetition_hz": null,
+     "peak_a_per_um_width": 0.0
+    }
+   }
+  },
+  {
+   "device": "xlan",
+   "model": "sg13_lv_nmos",
+   "w_m": 4e-06,
+   "l_m": 1.3e-07,
+   "mult": 1.0,
+   "temp_c": 27.0,
+   "limit_v": 1.65,
+   "peak_v": 1.2000000000000002,
+   "time_s": 3.035200303813552e-06,
+   "violation": false,
+   "rule": "IHP-PS1.2-2.1-VGS",
+   "quantities": {
+    "VGS": {
+     "min_v": 0.0,
+     "min_time_s": 0.0,
+     "max_v": 1.2000000000000002,
+     "max_time_s": 3.035200303813552e-06,
+     "status": "unqualified",
+     "rule": "IHP-PS1.2-2.1-VGS",
+     "limit_v": 1.65,
+     "reason": "rated at 125 C only"
+    },
+    "VGD": {
+     "min_v": -1.2000606824792355,
+     "min_time_s": 3.0001293016786074e-06,
+     "max_v": 1.2001219133853316,
+     "max_time_s": 5.9713549562663364e-05,
+     "status": "unqualified"
+    },
+    "VDS": {
+     "min_v": -0.009754547808043523,
+     "min_time_s": 5.4980672448145265e-06,
+     "max_v": 1.2130534821290964,
+     "max_time_s": 2.8660375556319218e-05,
+     "status": "unqualified"
+    },
+    "VBS": {
+     "min_v": 0.0,
+     "min_time_s": 0.0,
+     "max_v": 0.0,
+     "max_time_s": 0.0,
+     "status": "unqualified"
+    },
+    "VDB": {
+     "min_v": -0.009754547808043523,
+     "min_time_s": 5.4980672448145265e-06,
+     "max_v": 1.2130534821290964,
+     "max_time_s": 2.8660375556319218e-05,
+     "status": "unqualified"
+    }
+   },
+   "junctions": {
+    "drain": {
+     "status": "unqualified",
+     "peak_forward_v": 0.009754547808043523,
+     "peak_a": 7.805259502227849e-17,
+     "peak_time_s": 5.4980672448145265e-06,
+     "charge_c": 2.3837040507531255e-24,
+     "pulses": 0,
+     "max_width_s": 0.0,
+     "forward_time_s": 0,
+     "max_pulse_charge_c": 0.0,
+     "repetition_hz": null,
+     "peak_a_per_um_width": 1.9513148755569622e-17
+    },
+    "source": {
+     "status": "unqualified",
+     "peak_forward_v": 0.0,
+     "peak_a": 0.0,
+     "peak_time_s": 0.0,
+     "charge_c": 0.0,
+     "pulses": 0,
+     "max_width_s": 0.0,
+     "forward_time_s": 0,
+     "max_pulse_charge_c": 0.0,
+     "repetition_hz": null,
+     "peak_a_per_um_width": 0.0
+    }
+   }
+  },
+  {
+   "device": "xlbp",
+   "model": "sg13_lv_pmos",
+   "w_m": 8e-06,
+   "l_m": 1.3e-07,
+   "mult": 1.0,
+   "temp_c": 27.0,
+   "limit_v": 1.65,
+   "peak_v": 1.2097237881317269,
+   "time_s": 5.4980672448145265e-06,
+   "violation": false,
+   "rule": "IHP-PS1.2-2.2-VGS",
+   "quantities": {
+    "VGS": {
+     "min_v": -1.2097237881317269,
+     "min_time_s": 5.4980672448145265e-06,
+     "max_v": 0.012988836913884416,
+     "max_time_s": 2.8660375556319218e-05,
+     "status": "unqualified",
+     "rule": "IHP-PS1.2-2.2-VGS",
+     "limit_v": 1.65,
+     "reason": "opposite-polarity VGS has no rating; rated at 125 C only"
+    },
+    "VGD": {
+     "min_v": -1.2095756427389435,
+     "min_time_s": 3.7998067736357035e-05,
+     "max_v": 1.2130034873290823,
+     "max_time_s": 2.966655585297102e-05,
+     "status": "unqualified"
+    },
+    "VDS": {
+     "min_v": -1.2208560744946562,
+     "min_time_s": 3.7703724736937084e-05,
+     "max_v": 0.02062520322837691,
+     "max_time_s": 0.00020749816754995218,
+     "status": "unqualified"
+    },
+    "VBS": {
+     "min_v": 0.0,
+     "min_time_s": 0.0,
+     "max_v": 0.0,
+     "max_time_s": 0.0,
+     "status": "unqualified"
+    },
+    "VDB": {
+     "min_v": -1.2208560744946562,
+     "min_time_s": 3.7703724736937084e-05,
+     "max_v": 0.02062520322837691,
+     "max_time_s": 0.00020749816754995218,
+     "status": "unqualified"
+    }
+   },
+   "junctions": {
+    "drain": {
+     "status": "unqualified",
+     "peak_forward_v": 0.02062520322837691,
+     "peak_a": 6.184077590235028e-15,
+     "peak_time_s": 0.00020749816754995218,
+     "charge_c": 1.1746327327615495e-22,
+     "pulses": 0,
+     "max_width_s": 0.0,
+     "forward_time_s": 0,
+     "max_pulse_charge_c": 0.0,
+     "repetition_hz": null,
+     "peak_a_per_um_width": 7.730096987793785e-16
+    },
+    "source": {
+     "status": "unqualified",
+     "peak_forward_v": -0.0,
+     "peak_a": 0.0,
+     "peak_time_s": 0.0,
+     "charge_c": 0.0,
+     "pulses": 0,
+     "max_width_s": 0.0,
+     "forward_time_s": 0,
+     "max_pulse_charge_c": 0.0,
+     "repetition_hz": null,
+     "peak_a_per_um_width": 0.0
+    }
+   }
+  },
+  {
+   "device": "xlbn",
+   "model": "sg13_lv_nmos",
+   "w_m": 4e-06,
+   "l_m": 1.3e-07,
+   "mult": 1.0,
+   "temp_c": 27.0,
+   "limit_v": 1.65,
+   "peak_v": 1.2130534821290964,
+   "time_s": 2.8660375556319218e-05,
+   "violation": false,
+   "rule": "IHP-PS1.2-2.1-VGS",
+   "quantities": {
+    "VGS": {
+     "min_v": -0.009754547808043523,
+     "min_time_s": 5.4980672448145265e-06,
+     "max_v": 1.2130534821290964,
+     "max_time_s": 2.8660375556319218e-05,
+     "status": "unqualified",
+     "rule": "IHP-PS1.2-2.1-VGS",
+     "limit_v": 1.65,
+     "reason": "opposite-polarity VGS has no rating; rated at 125 C only"
+    },
+    "VGD": {
+     "min_v": -1.2095756427389435,
+     "min_time_s": 3.7998067736357035e-05,
+     "max_v": 1.2130034873290823,
+     "max_time_s": 2.966655585297102e-05,
+     "status": "unqualified"
+    },
+    "VDS": {
+     "min_v": -0.020850334713360175,
+     "min_time_s": 3.7703724736937084e-05,
+     "max_v": 1.2201236593808862,
+     "max_time_s": 0.00010699816752563904,
+     "status": "unqualified"
+    },
+    "VBS": {
+     "min_v": 0.0,
+     "min_time_s": 0.0,
+     "max_v": 0.0,
+     "max_time_s": 0.0,
+     "status": "unqualified"
+    },
+    "VDB": {
+     "min_v": -0.020850334713360175,
+     "min_time_s": 3.7703724736937084e-05,
+     "max_v": 1.2201236593808862,
+     "max_time_s": 0.00010699816752563904,
+     "status": "unqualified"
+    }
+   },
+   "junctions": {
+    "drain": {
+     "status": "unqualified",
+     "peak_forward_v": 0.020850334713360175,
+     "peak_a": 1.804353289622824e-16,
+     "peak_time_s": 3.7703724736937084e-05,
+     "charge_c": 2.9723826239883703e-24,
+     "pulses": 0,
+     "max_width_s": 0.0,
+     "forward_time_s": 0,
+     "max_pulse_charge_c": 0.0,
+     "repetition_hz": null,
+     "peak_a_per_um_width": 4.51088322405706e-17
+    },
+    "source": {
+     "status": "unqualified",
+     "peak_forward_v": 0.0,
+     "peak_a": 0.0,
+     "peak_time_s": 0.0,
+     "charge_c": 0.0,
+     "pulses": 0,
+     "max_width_s": 0.0,
+     "forward_time_s": 0,
+     "max_pulse_charge_c": 0.0,
+     "repetition_hz": null,
+     "peak_a_per_um_width": 0.0
+    }
+   }
+  },
+  {
+   "device": "xhn1",
+   "model": "sg13_hv_nmos",
+   "w_m": 3.9999999999999996e-05,
+   "l_m": 6e-07,
+   "mult": 1.0,
+   "temp_c": 27.0,
+   "limit_v": 3.3,
+   "peak_v": 1.2200137052550066,
+   "time_s": 0.0001117068179645063,
+   "violation": false,
+   "rule": "IHP-PS1.2-2.4-VGS",
+   "quantities": {
+    "VGS": {
+     "min_v": -0.019888075636579836,
+     "min_time_s": 1.5000187405805425e-05,
+     "max_v": 1.2200137052550066,
+     "max_time_s": 0.0001117068179645063,
+     "status": "unqualified",
+     "rule": "IHP-PS1.2-2.4-VGS",
+     "limit_v": 3.3,
+     "reason": "opposite-polarity VGS has no rating"
+    },
+    "VGD": {
+     "min_v": -2.4108515103347963,
+     "min_time_s": 3.000185169970297e-06,
+     "max_v": 1.2164352385043464,
+     "max_time_s": 5.5318677593246465e-06,
+     "status": "unqualified"
+    },
+    "VDS": {
+     "min_v": -0.4381787109779406,
+     "min_time_s": 7.034662067130617e-06,
+     "max_v": 2.4884398081966173,
+     "max_time_s": 3.0002492110357177e-06,
+     "status": "unqualified"
+    },
+    "VBS": {
+     "min_v": 0.0,
+     "min_time_s": 0.0,
+     "max_v": 0.0,
+     "max_time_s": 0.0,
+     "status": "unqualified"
+    },
+    "VDB": {
+     "min_v": -0.4381787109779406,
+     "min_time_s": 7.034662067130617e-06,
+     "max_v": 2.4884398081966173,
+     "max_time_s": 3.0002492110357177e-06,
+     "status": "unqualified"
+    }
+   },
+   "junctions": {
+    "drain": {
+     "status": "unqualified",
+     "peak_forward_v": 0.4381787109779406,
+     "peak_a": 3.00391688278561e-11,
+     "peak_time_s": 7.034692251155915e-06,
+     "charge_c": 1.0809027640867935e-18,
+     "pulses": 444,
+     "max_width_s": 1.933870843139323e-10,
+     "forward_time_s": 8.456460058176586e-08,
+     "max_pulse_charge_c": 2.449488851659768e-21,
+     "repetition_hz": 1998406.2593746665,
+     "peak_a_per_um_width": 7.509792206964025e-13
+    },
+    "source": {
+     "status": "unqualified",
+     "peak_forward_v": 0.0,
+     "peak_a": 2.809732876199198e-14,
+     "peak_time_s": 6.1000235280085235e-05,
+     "charge_c": 6.14443431410153e-22,
+     "pulses": 0,
+     "max_width_s": 0.0,
+     "forward_time_s": 0,
+     "max_pulse_charge_c": 0.0,
+     "repetition_hz": null,
+     "peak_a_per_um_width": 7.024332190497996e-16
+    }
+   }
+  },
+  {
+   "device": "xhn2",
+   "model": "sg13_hv_nmos",
+   "w_m": 3.9999999999999996e-05,
+   "l_m": 6e-07,
+   "mult": 1.0,
+   "temp_c": 27.0,
+   "limit_v": 3.3,
+   "peak_v": 1.2128627241504026,
+   "time_s": 0.00012550007222925433,
+   "violation": false,
+   "rule": "IHP-PS1.2-2.4-VGS",
+   "quantities": {
+    "VGS": {
+     "min_v": -0.00977122712465127,
+     "min_time_s": 1.5066477542129202e-05,
+     "max_v": 1.2128627241504026,
+     "max_time_s": 0.00012550007222925433,
+     "status": "unqualified",
+     "rule": "IHP-PS1.2-2.4-VGS",
+     "limit_v": 3.3,
+     "reason": "opposite-polarity VGS has no rating"
+    },
+    "VGD": {
+     "min_v": -2.4089331745612625,
+     "min_time_s": 6.533384665767829e-06,
+     "max_v": 1.2120350135553375,
+     "max_time_s": 3.0000741767308753e-06,
+     "status": "unqualified"
+    },
+    "VDS": {
+     "min_v": -0.43243259361132375,
+     "min_time_s": 3.0003842108135283e-06,
+     "max_v": 2.4924304821864225,
+     "max_time_s": 4.220657465456486e-05,
+     "status": "unqualified"
+    },
+    "VBS": {
+     "min_v": 0.0,
+     "min_time_s": 0.0,
+     "max_v": 0.0,
+     "max_time_s": 0.0,
+     "status": "unqualified"
+    },
+    "VDB": {
+     "min_v": -0.43243259361132375,
+     "min_time_s": 3.0003842108135283e-06,
+     "max_v": 2.4924304821864225,
+     "max_time_s": 4.220657465456486e-05,
+     "status": "unqualified"
+    }
+   },
+   "junctions": {
+    "drain": {
+     "status": "unqualified",
+     "peak_forward_v": 0.43243259361132375,
+     "peak_a": 3.818705817246675e-11,
+     "peak_time_s": 3.0003980404622904e-06,
+     "charge_c": 1.8583475090139764e-18,
+     "pulses": 445,
+     "max_width_s": 2.912313659613028e-10,
+     "forward_time_s": 1.281620772815337e-07,
+     "max_pulse_charge_c": 4.1926230430145745e-21,
+     "repetition_hz": 2000000.001744453,
+     "peak_a_per_um_width": 9.546764543116687e-13
+    },
+    "source": {
+     "status": "unqualified",
+     "peak_forward_v": 0.0,
+     "peak_a": 1.1165608271439408e-14,
+     "peak_time_s": 0.0001992068252815722,
+     "charge_c": 4.658652653957352e-22,
+     "pulses": 0,
+     "max_width_s": 0.0,
+     "forward_time_s": 0,
+     "max_pulse_charge_c": 0.0,
+     "repetition_hz": null,
+     "peak_a_per_um_width": 2.791402067859852e-16
+    }
+   }
+  },
+  {
+   "device": "xhp1",
+   "model": "sg13_hv_pmos",
+   "w_m": 3e-06,
+   "l_m": 5e-07,
+   "mult": 1.0,
+   "temp_c": 27.0,
+   "limit_v": 3.3,
+   "peak_v": 2.83232717212978,
+   "time_s": 3.0003842108135283e-06,
+   "violation": false,
+   "rule": "IHP-PS1.2-2.5-VGS",
+   "quantities": {
+    "VGS": {
+     "min_v": -2.83232717212978,
+     "min_time_s": 3.0003842108135283e-06,
+     "max_v": 0.09242207883356102,
+     "max_time_s": 4.220657465456486e-05,
+     "status": "unqualified",
+     "rule": "IHP-PS1.2-2.5-VGS",
+     "limit_v": 3.3,
+     "reason": "opposite-polarity VGS has no rating"
+    },
+    "VGD": {
+     "min_v": -2.8625500880862025,
+     "min_time_s": 3.0002492110357177e-06,
+     "max_v": 2.5176984996329623,
+     "max_time_s": 7.320685624071756e-05,
+     "status": "unqualified"
+    },
+    "VDS": {
+     "min_v": -2.838066449572725,
+     "min_time_s": 7.034662067130617e-06,
+     "max_v": 0.0884417276590641,
+     "max_time_s": 3.0002492110357177e-06,
+     "status": "unqualified"
+    },
+    "VBS": {
+     "min_v": 0.0,
+     "min_time_s": 0.0,
+     "max_v": 0.0,
+     "max_time_s": 0.0,
+     "status": "unqualified"
+    },
+    "VDB": {
+     "min_v": -2.838066449572725,
+     "min_time_s": 7.034662067130617e-06,
+     "max_v": 0.0884417276590641,
+     "max_time_s": 3.0002492110357177e-06,
+     "status": "unqualified"
+    }
+   },
+   "junctions": {
+    "drain": {
+     "status": "unqualified",
+     "peak_forward_v": 0.0884417276590641,
+     "peak_a": 3.662398043771934e-16,
+     "peak_time_s": 3.000253828284998e-06,
+     "charge_c": 1.3475918268428128e-23,
+     "pulses": 0,
+     "max_width_s": 0.0,
+     "forward_time_s": 0,
+     "max_pulse_charge_c": 0.0,
+     "repetition_hz": null,
+     "peak_a_per_um_width": 1.2207993479239778e-16
+    },
+    "source": {
+     "status": "unqualified",
+     "peak_forward_v": -0.0,
+     "peak_a": 1.765182311172387e-17,
+     "peak_time_s": 0.00012920691302077,
+     "charge_c": 1.8162572263230186e-24,
+     "pulses": 0,
+     "max_width_s": 0.0,
+     "forward_time_s": 0,
+     "max_pulse_charge_c": 0.0,
+     "repetition_hz": null,
+     "peak_a_per_um_width": 5.8839410372412905e-18
+    }
+   }
+  },
+  {
+   "device": "xhp2",
+   "model": "sg13_hv_pmos",
+   "w_m": 3e-06,
+   "l_m": 5e-07,
+   "mult": 1.0,
+   "temp_c": 27.0,
+   "limit_v": 3.3,
+   "peak_v": 2.838066449572725,
+   "time_s": 7.034662067130617e-06,
+   "violation": false,
+   "rule": "IHP-PS1.2-2.5-VGS",
+   "quantities": {
+    "VGS": {
+     "min_v": -2.838066449572725,
+     "min_time_s": 7.034662067130617e-06,
+     "max_v": 0.0884417276590641,
+     "max_time_s": 3.0002492110357177e-06,
+     "status": "unqualified",
+     "rule": "IHP-PS1.2-2.5-VGS",
+     "limit_v": 3.3,
+     "reason": "opposite-polarity VGS has no rating"
+    },
+    "VGD": {
+     "min_v": -2.5176984996329623,
+     "min_time_s": 7.320685624071756e-05,
+     "max_v": 2.8625500880862025,
+     "max_time_s": 3.0002492110357177e-06,
+     "status": "unqualified"
+    },
+    "VDS": {
+     "min_v": -2.83232717212978,
+     "min_time_s": 3.0003842108135283e-06,
+     "max_v": 0.09242207883356102,
+     "max_time_s": 4.220657465456486e-05,
+     "status": "unqualified"
+    },
+    "VBS": {
+     "min_v": 0.0,
+     "min_time_s": 0.0,
+     "max_v": 0.0,
+     "max_time_s": 0.0,
+     "status": "unqualified"
+    },
+    "VDB": {
+     "min_v": -2.83232717212978,
+     "min_time_s": 3.0003842108135283e-06,
+     "max_v": 0.09242207883356102,
+     "max_time_s": 4.220657465456486e-05,
+     "status": "unqualified"
+    }
+   },
+   "junctions": {
+    "drain": {
+     "status": "unqualified",
+     "peak_forward_v": 0.09242207883356102,
+     "peak_a": 3.978317815638887e-16,
+     "peak_time_s": 6.0326404000000005e-06,
+     "charge_c": 8.652405886183978e-24,
+     "pulses": 0,
+     "max_width_s": 0.0,
+     "forward_time_s": 0,
+     "max_pulse_charge_c": 0.0,
+     "repetition_hz": null,
+     "peak_a_per_um_width": 1.3261059385462957e-16
+    },
+    "source": {
+     "status": "unqualified",
+     "peak_forward_v": -0.0,
+     "peak_a": 1.4780466997775093e-17,
+     "peak_time_s": 7.150032114807838e-05,
+     "charge_c": 1.8078615896693192e-24,
+     "pulses": 0,
+     "max_width_s": 0.0,
+     "forward_time_s": 0,
+     "max_pulse_charge_c": 0.0,
+     "repetition_hz": null,
+     "peak_a_per_um_width": 4.926822332591698e-18
+    }
+   }
+  },
+  {
+   "device": "xun1",
+   "model": "sg13_hv_nmos",
+   "w_m": 1.9999999999999998e-05,
+   "l_m": 6e-07,
+   "mult": 1.0,
+   "temp_c": 27.0,
+   "limit_v": 3.3,
+   "peak_v": 2.4924304821864225,
+   "time_s": 4.220657465456486e-05,
+   "violation": false,
+   "rule": "IHP-PS1.2-2.4-VGS",
+   "quantities": {
+    "VGS": {
+     "min_v": -0.43243259361132375,
+     "min_time_s": 3.0003842108135283e-06,
+     "max_v": 2.4924304821864225,
+     "max_time_s": 4.220657465456486e-05,
+     "status": "unqualified",
+     "rule": "IHP-PS1.2-2.4-VGS",
+     "limit_v": 3.3,
+     "reason": "opposite-polarity VGS has no rating"
+    },
+    "VGD": {
+     "min_v": -3.5554965522608386,
+     "min_time_s": 2.413173619058543e-05,
+     "max_v": 2.4899357291348143,
+     "max_time_s": 5.531897752657592e-06,
+     "status": "unqualified"
+    },
+    "VDS": {
+     "min_v": -0.4082146350855043,
+     "min_time_s": 5.532241440574487e-06,
+     "max_v": 3.5554961377357923,
+     "max_time_s": 2.413173619058543e-05,
+     "status": "unqualified"
+    },
+    "VBS": {
+     "min_v": 0.0,
+     "min_time_s": 0.0,
+     "max_v": 0.0,
+     "max_time_s": 0.0,
+     "status": "unqualified"
+    },
+    "VDB": {
+     "min_v": -0.4082146350855043,
+     "min_time_s": 5.532241440574487e-06,
+     "max_v": 3.5554961377357923,
+     "max_time_s": 2.413173619058543e-05,
+     "status": "unqualified"
+    }
+   },
+   "junctions": {
+    "drain": {
+     "status": "unqualified",
+     "peak_forward_v": 0.4082146350855043,
+     "peak_a": 8.704281037137135e-12,
+     "peak_time_s": 5.53225548437726e-06,
+     "charge_c": 1.2967215099324403e-18,
+     "pulses": 444,
+     "max_width_s": 7.551909732191877e-10,
+     "forward_time_s": 3.2181207973950923e-07,
+     "max_pulse_charge_c": 3.245914697421704e-21,
+     "repetition_hz": 1998406.2081954347,
+     "peak_a_per_um_width": 4.352140518568568e-13
+    },
+    "source": {
+     "status": "unqualified",
+     "peak_forward_v": 0.0,
+     "peak_a": 9.418741185539266e-16,
+     "peak_time_s": 6.000055029713788e-05,
+     "charge_c": 1.5934677701167177e-22,
+     "pulses": 0,
+     "max_width_s": 0.0,
+     "forward_time_s": 0,
+     "max_pulse_charge_c": 0.0,
+     "repetition_hz": null,
+     "peak_a_per_um_width": 4.709370592769633e-17
+    }
+   }
+  },
+  {
+   "device": "xun2",
+   "model": "sg13_hv_nmos",
+   "w_m": 1.9999999999999998e-05,
+   "l_m": 6e-07,
+   "mult": 1.0,
+   "temp_c": 27.0,
+   "limit_v": 3.3,
+   "peak_v": 2.4884398081966173,
+   "time_s": 3.0002492110357177e-06,
+   "violation": false,
+   "rule": "IHP-PS1.2-2.4-VGS",
+   "quantities": {
+    "VGS": {
+     "min_v": -0.4381787109779406,
+     "min_time_s": 7.034662067130617e-06,
+     "max_v": 2.4884398081966173,
+     "max_time_s": 3.0002492110357177e-06,
+     "status": "unqualified",
+     "rule": "IHP-PS1.2-2.4-VGS",
+     "limit_v": 3.3,
+     "reason": "opposite-polarity VGS has no rating"
+    },
+    "VGD": {
+     "min_v": -4.0510277898259535,
+     "min_time_s": 3.200582430118797e-05,
+     "max_v": 2.4857959224642245,
+     "max_time_s": 3.000253828284998e-06,
+     "status": "unqualified"
+    },
+    "VDS": {
+     "min_v": -0.447137563303334,
+     "min_time_s": 3.6001218345498464e-05,
+     "max_v": 4.05108942661883,
+     "max_time_s": 3.200582430118797e-05,
+     "status": "unqualified"
+    },
+    "VBS": {
+     "min_v": 0.0,
+     "min_time_s": 0.0,
+     "max_v": 0.0,
+     "max_time_s": 0.0,
+     "status": "unqualified"
+    },
+    "VDB": {
+     "min_v": -0.447137563303334,
+     "min_time_s": 3.6001218345498464e-05,
+     "max_v": 4.05108942661883,
+     "max_time_s": 3.200582430118797e-05,
+     "status": "unqualified"
+    }
+   },
+   "junctions": {
+    "drain": {
+     "status": "unqualified",
+     "peak_forward_v": 0.447137563303334,
+     "peak_a": 3.135072594418207e-11,
+     "peak_time_s": 3.20012210071535e-05,
+     "charge_c": 5.187771489372518e-18,
+     "pulses": 445,
+     "max_width_s": 8.728753646580935e-10,
+     "forward_time_s": 3.806825317985969e-07,
+     "max_pulse_charge_c": 1.1776903862339662e-20,
+     "repetition_hz": 2000000.0201130188,
+     "peak_a_per_um_width": 1.5675362972091036e-12
+    },
+    "source": {
+     "status": "unqualified",
+     "peak_forward_v": 0.0,
+     "peak_a": 9.486108224006608e-16,
+     "peak_time_s": 6.5338181912409805e-06,
+     "charge_c": 1.7998542574057237e-22,
+     "pulses": 0,
+     "max_width_s": 0.0,
+     "forward_time_s": 0,
+     "max_pulse_charge_c": 0.0,
+     "repetition_hz": null,
+     "peak_a_per_um_width": 4.743054112003304e-17
+    }
+   }
+  },
+  {
+   "device": "xuc1",
+   "model": "sg13_hv_pmos",
+   "w_m": 2.9999999999999997e-05,
+   "l_m": 5e-07,
+   "mult": 1.0,
+   "temp_c": 27.0,
+   "limit_v": 3.3,
+   "peak_v": 3.021330745661759,
+   "time_s": 5.900070150377687e-05,
+   "violation": false,
+   "rule": "IHP-PS1.2-2.5-VGS",
+   "quantities": {
+    "VGS": {
+     "min_v": -3.021330745661759,
+     "min_time_s": 5.900070150377687e-05,
+     "max_v": 1.5017480159285638e-15,
+     "max_time_s": 3.2800000000000003e-09,
+     "status": "pass",
+     "rule": "IHP-PS1.2-2.5-VGS",
+     "limit_v": 3.3
+    },
+    "VGD": {
+     "min_v": -3.0253487385810534,
+     "min_time_s": 5.950069055492832e-05,
+     "max_v": 1.0687236564688152,
+     "max_time_s": 3.200582430118797e-05,
+     "status": "unqualified"
+    },
+    "VDS": {
+     "min_v": -2.32065788487834,
+     "min_time_s": 3.200582430118797e-05,
+     "max_v": 0.0050808418073136075,
+     "max_time_s": 3.0006780494767083e-06,
+     "status": "unqualified"
+    },
+    "VBS": {
+     "min_v": -0.026096679770487352,
+     "min_time_s": 4.071273535185074e-05,
+     "max_v": 1.819281034308963,
+     "max_time_s": 3.0309149616531255e-06,
+     "status": "unqualified"
+    },
+    "VDB": {
+     "min_v": -4.068717334879386,
+     "min_time_s": 3.200582430118797e-05,
+     "max_v": 0.027941825501211603,
+     "max_time_s": 2.2622604020109762e-05,
+     "status": "unqualified"
+    }
+   },
+   "junctions": {
+    "drain": {
+     "status": "unqualified",
+     "peak_forward_v": 0.027941825501211603,
+     "peak_a": 5.148811802867918e-16,
+     "peak_time_s": 4.071273535185074e-05,
+     "charge_c": 2.966917201247538e-22,
+     "pulses": 0,
+     "max_width_s": 0.0,
+     "forward_time_s": 0,
+     "max_pulse_charge_c": 0.0,
+     "repetition_hz": null,
+     "peak_a_per_um_width": 1.716270600955973e-17
+    },
+    "source": {
+     "status": "unqualified",
+     "peak_forward_v": 0.026096679770487352,
+     "peak_a": 5.082532975544509e-16,
+     "peak_time_s": 4.071273535185074e-05,
+     "charge_c": 2.9137221955505445e-22,
+     "pulses": 0,
+     "max_width_s": 0.0,
+     "forward_time_s": 0,
+     "max_pulse_charge_c": 0.0,
+     "repetition_hz": null,
+     "peak_a_per_um_width": 1.6941776585148364e-17
+    }
+   }
+  },
+  {
+   "device": "xuc2",
+   "model": "sg13_hv_pmos",
+   "w_m": 2.9999999999999997e-05,
+   "l_m": 5e-07,
+   "mult": 1.0,
+   "temp_c": 27.0,
+   "limit_v": 3.3,
+   "peak_v": 3.0253597208605787,
+   "time_s": 5.031749565311105e-06,
+   "violation": false,
+   "rule": "IHP-PS1.2-2.5-VGS",
+   "quantities": {
+    "VGS": {
+     "min_v": -3.0253597208605787,
+     "min_time_s": 5.031749565311105e-06,
+     "max_v": 5.921176148673114e-16,
+     "max_time_s": 4.28e-09,
+     "status": "pass",
+     "rule": "IHP-PS1.2-2.5-VGS",
+     "limit_v": 3.3
+    },
+    "VGD": {
+     "min_v": -3.029211457485742,
+     "min_time_s": 5.0317391206864135e-06,
+     "max_v": 0.5594734641040348,
+     "max_time_s": 2.4131727057896127e-05,
+     "status": "unqualified"
+    },
+    "VDS": {
+     "min_v": -1.8151347165248337,
+     "min_time_s": 3.250127018449109e-05,
+     "max_v": 0.004805418727833022,
+     "max_time_s": 5.532331992161653e-06,
+     "status": "unqualified"
+    },
+    "VBS": {
+     "min_v": -0.05798179669010306,
+     "min_time_s": 3.200404898015681e-05,
+     "max_v": 2.226764498128624,
+     "max_time_s": 3.0009918366369927e-06,
+     "status": "unqualified"
+    },
+    "VDB": {
+     "min_v": -3.559472598007409,
+     "min_time_s": 2.4131727057896127e-05,
+     "max_v": 0.06181129903503768,
+     "max_time_s": 3.200403243429906e-05,
+     "status": "unqualified"
+    }
+   },
+   "junctions": {
+    "drain": {
+     "status": "unqualified",
+     "peak_forward_v": 0.06181129903503768,
+     "peak_a": 1.5463611818068566e-15,
+     "peak_time_s": 3.200404898015681e-05,
+     "charge_c": 6.272621451723349e-22,
+     "pulses": 0,
+     "max_width_s": 0.0,
+     "forward_time_s": 0,
+     "max_pulse_charge_c": 0.0,
+     "repetition_hz": null,
+     "peak_a_per_um_width": 5.1545372726895226e-17
+    },
+    "source": {
+     "status": "unqualified",
+     "peak_forward_v": 0.05798179669010306,
+     "peak_a": 1.4979065834694116e-15,
+     "peak_time_s": 3.200404898015681e-05,
+     "charge_c": 6.199657136821397e-22,
+     "pulses": 0,
+     "max_width_s": 0.0,
+     "forward_time_s": 0,
+     "max_pulse_charge_c": 0.0,
+     "repetition_hz": null,
+     "peak_a_per_um_width": 4.9930219448980395e-17
+    }
+   }
+  },
+  {
+   "device": "xup1",
+   "model": "sg13_hv_pmos",
+   "w_m": 4.9999999999999996e-06,
+   "l_m": 5e-07,
+   "mult": 1.0,
+   "temp_c": 27.0,
+   "limit_v": 3.3,
+   "peak_v": 2.226764498128624,
+   "time_s": 3.0009918366369927e-06,
+   "violation": false,
+   "rule": "IHP-PS1.2-2.5-VGS",
+   "quantities": {
+    "VGS": {
+     "min_v": -2.226764498128624,
+     "min_time_s": 3.0009918366369927e-06,
+     "max_v": 0.05798179669010306,
+     "max_time_s": 3.200404898015681e-05,
+     "status": "unqualified",
+     "rule": "IHP-PS1.2-2.5-VGS",
+     "limit_v": 3.3,
+     "reason": "opposite-polarity VGS has no rating"
+    },
+    "VGD": {
+     "min_v": -2.0311589165000545,
+     "min_time_s": 3.000705180762404e-06,
+     "max_v": 1.7892354694306913,
+     "max_time_s": 3.300684940240875e-05,
+     "status": "unqualified"
+    },
+    "VDS": {
+     "min_v": -1.819281034308963,
+     "min_time_s": 3.0309149616531255e-06,
+     "max_v": 0.026096679770487352,
+     "max_time_s": 4.071273535185074e-05,
+     "status": "unqualified"
+    },
+    "VBS": {
+     "min_v": 0.0,
+     "min_time_s": 0.0,
+     "max_v": 0.0,
+     "max_time_s": 0.0,
+     "status": "unqualified"
+    },
+    "VDB": {
+     "min_v": -1.819281034308963,
+     "min_time_s": 3.0309149616531255e-06,
+     "max_v": 0.026096679770487352,
+     "max_time_s": 4.071273535185074e-05,
+     "status": "unqualified"
+    }
+   },
+   "junctions": {
+    "drain": {
+     "status": "unqualified",
+     "peak_forward_v": 0.026096679770487352,
+     "peak_a": 9.626485142929356e-17,
+     "peak_time_s": 4.071273535185074e-05,
+     "charge_c": 5.515381948035343e-23,
+     "pulses": 0,
+     "max_width_s": 0.0,
+     "forward_time_s": 0,
+     "max_pulse_charge_c": 0.0,
+     "repetition_hz": null,
+     "peak_a_per_um_width": 1.9252970285858713e-17
+    },
+    "source": {
+     "status": "unqualified",
+     "peak_forward_v": -0.0,
+     "peak_a": 1.4454597157754835e-17,
+     "peak_time_s": 1.707907131704303e-05,
+     "charge_c": 2.2119167853544463e-24,
+     "pulses": 0,
+     "max_width_s": 0.0,
+     "forward_time_s": 0,
+     "max_pulse_charge_c": 0.0,
+     "repetition_hz": null,
+     "peak_a_per_um_width": 2.890919431550967e-18
+    }
+   }
+  },
+  {
+   "device": "xup2",
+   "model": "sg13_hv_pmos",
+   "w_m": 4.9999999999999996e-06,
+   "l_m": 5e-07,
+   "mult": 1.0,
+   "temp_c": 27.0,
+   "limit_v": 3.3,
+   "peak_v": 1.819281034308963,
+   "time_s": 3.0309149616531255e-06,
+   "violation": false,
+   "rule": "IHP-PS1.2-2.5-VGS",
+   "quantities": {
+    "VGS": {
+     "min_v": -1.819281034308963,
+     "min_time_s": 3.0309149616531255e-06,
+     "max_v": 0.026096679770487352,
+     "max_time_s": 4.071273535185074e-05,
+     "status": "unqualified",
+     "rule": "IHP-PS1.2-2.5-VGS",
+     "limit_v": 3.3,
+     "reason": "opposite-polarity VGS has no rating"
+    },
+    "VGD": {
+     "min_v": -1.7892354694306913,
+     "min_time_s": 3.300684940240875e-05,
+     "max_v": 2.0311589165000545,
+     "max_time_s": 3.000705180762404e-06,
+     "status": "unqualified"
+    },
+    "VDS": {
+     "min_v": -2.226764498128624,
+     "min_time_s": 3.0009918366369927e-06,
+     "max_v": 0.05798179669010306,
+     "max_time_s": 3.200404898015681e-05,
+     "status": "unqualified"
+    },
+    "VBS": {
+     "min_v": 0.0,
+     "min_time_s": 0.0,
+     "max_v": 0.0,
+     "max_time_s": 0.0,
+     "status": "unqualified"
+    },
+    "VDB": {
+     "min_v": -2.226764498128624,
+     "min_time_s": 3.0009918366369927e-06,
+     "max_v": 0.05798179669010306,
+     "max_time_s": 3.200404898015681e-05,
+     "status": "unqualified"
+    }
+   },
+   "junctions": {
+    "drain": {
+     "status": "unqualified",
+     "peak_forward_v": 0.05798179669010306,
+     "peak_a": 2.8467404561878645e-16,
+     "peak_time_s": 3.200404898015681e-05,
+     "charge_c": 1.1745049404317282e-22,
+     "pulses": 0,
+     "max_width_s": 0.0,
+     "forward_time_s": 0,
+     "max_pulse_charge_c": 0.0,
+     "repetition_hz": null,
+     "peak_a_per_um_width": 5.693480912375728e-17
+    },
+    "source": {
+     "status": "unqualified",
+     "peak_forward_v": -0.0,
+     "peak_a": 1.3166518557578057e-17,
+     "peak_time_s": 7.250090179385982e-05,
+     "charge_c": 2.201962415176071e-24,
+     "pulses": 0,
+     "max_width_s": 0.0,
+     "forward_time_s": 0,
+     "max_pulse_charge_c": 0.0,
+     "repetition_hz": null,
+     "peak_a_per_um_width": 2.6333037115156116e-18
+    }
+   }
+  },
+  {
+   "device": "xh1p",
+   "model": "sg13_hv_pmos",
+   "w_m": 1.4999999999999999e-05,
+   "l_m": 5e-07,
+   "mult": 1.0,
+   "temp_c": 27.0,
+   "limit_v": 3.3,
+   "peak_v": 1.819281034308963,
+   "time_s": 3.0309149616531255e-06,
+   "violation": false,
+   "rule": "IHP-PS1.2-2.5-VGS",
+   "quantities": {
+    "VGS": {
+     "min_v": -1.819281034308963,
+     "min_time_s": 3.0309149616531255e-06,
+     "max_v": 0.026096679770487352,
+     "max_time_s": 4.071273535185074e-05,
+     "status": "unqualified",
+     "rule": "IHP-PS1.2-2.5-VGS",
+     "limit_v": 3.3,
+     "reason": "opposite-polarity VGS has no rating"
+    },
+    "VGD": {
+     "min_v": -1.8155433568331953,
+     "min_time_s": 3.0309149616531255e-06,
+     "max_v": 2.425800827221415,
+     "max_time_s": 4.071273535185074e-05,
+     "status": "unqualified"
+    },
+    "VDS": {
+     "min_v": -2.4297118214581546,
+     "min_time_s": 6.550097742481122e-05,
+     "max_v": 0.006605582853371317,
+     "max_time_s": 3.031085650910534e-06,
+     "status": "unqualified"
+    },
+    "VBS": {
+     "min_v": 0.0,
+     "min_time_s": 0.0,
+     "max_v": 0.0,
+     "max_time_s": 0.0,
+     "status": "unqualified"
+    },
+    "VDB": {
+     "min_v": -2.4297118214581546,
+     "min_time_s": 6.550097742481122e-05,
+     "max_v": 0.006605582853371317,
+     "max_time_s": 3.031085650910534e-06,
+     "status": "unqualified"
+    }
+   },
+   "junctions": {
+    "drain": {
+     "status": "unqualified",
+     "peak_forward_v": 0.006605582853371317,
+     "peak_a": 5.403297145692903e-17,
+     "peak_time_s": 5.032174357988011e-06,
+     "charge_c": 4.027949787420131e-24,
+     "pulses": 0,
+     "max_width_s": 0.0,
+     "forward_time_s": 0,
+     "max_pulse_charge_c": 0.0,
+     "repetition_hz": null,
+     "peak_a_per_um_width": 3.602198097128602e-18
+    },
+    "source": {
+     "status": "unqualified",
+     "peak_forward_v": -0.0,
+     "peak_a": 1.0129419398374506e-16,
+     "peak_time_s": 7.250090179385982e-05,
+     "charge_c": 1.0034686164064092e-23,
+     "pulses": 0,
+     "max_width_s": 0.0,
+     "forward_time_s": 0,
+     "max_pulse_charge_c": 0.0,
+     "repetition_hz": null,
+     "peak_a_per_um_width": 6.752946265583005e-18
+    }
+   }
+  },
+  {
+   "device": "xh1n",
+   "model": "sg13_hv_nmos",
+   "w_m": 4.9999999999999996e-06,
+   "l_m": 6e-07,
+   "mult": 1.0,
+   "temp_c": 27.0,
+   "limit_v": 3.3,
+   "peak_v": 2.4259409345742027,
+   "time_s": 4.071273535185074e-05,
+   "violation": false,
+   "rule": "IHP-PS1.2-2.4-VGS",
+   "quantities": {
+    "VGS": {
+     "min_v": -4.3930822178279676e-07,
+     "min_time_s": 1.0004136230197276e-07,
+     "max_v": 2.4259409345742027,
+     "max_time_s": 4.071273535185074e-05,
+     "status": "pass",
+     "rule": "IHP-PS1.2-2.4-VGS",
+     "limit_v": 3.3
+    },
+    "VGD": {
+     "min_v": -1.8155433568331953,
+     "min_time_s": 3.0309149616531255e-06,
+     "max_v": 2.425800827221415,
+     "max_time_s": 4.071273535185074e-05,
+     "status": "unqualified"
+    },
+    "VDS": {
+     "min_v": -0.029658086792670568,
+     "min_time_s": 6.550097742481122e-05,
+     "max_v": 2.4065545367842276,
+     "max_time_s": 3.031085650910534e-06,
+     "status": "unqualified"
+    },
+    "VBS": {
+     "min_v": 0.0,
+     "min_time_s": 0.0,
+     "max_v": 0.0,
+     "max_time_s": 0.0,
+     "status": "unqualified"
+    },
+    "VDB": {
+     "min_v": -0.029658086792670568,
+     "min_time_s": 6.550097742481122e-05,
+     "max_v": 2.4065545367842276,
+     "max_time_s": 3.031085650910534e-06,
+     "status": "unqualified"
+    }
+   },
+   "junctions": {
+    "drain": {
+     "status": "unqualified",
+     "peak_forward_v": 0.029658086792670568,
+     "peak_a": 2.3411651165114024e-16,
+     "peak_time_s": 6.5000979082873e-05,
+     "charge_c": 1.466402291289818e-23,
+     "pulses": 0,
+     "max_width_s": 0.0,
+     "forward_time_s": 0,
+     "max_pulse_charge_c": 0.0,
+     "repetition_hz": null,
+     "peak_a_per_um_width": 4.682330233022805e-17
+    },
+    "source": {
+     "status": "unqualified",
+     "peak_forward_v": 0.0,
+     "peak_a": 6.64608040582138e-18,
+     "peak_time_s": 6.400238628479948e-05,
+     "charge_c": 5.3380660936057626e-24,
+     "pulses": 0,
+     "max_width_s": 0.0,
+     "forward_time_s": 0,
+     "max_pulse_charge_c": 0.0,
+     "repetition_hz": null,
+     "peak_a_per_um_width": 1.329216081164276e-18
+    }
+   }
+  },
+  {
+   "device": "xh2p",
+   "model": "sg13_hv_pmos",
+   "w_m": 7.2e-05,
+   "l_m": 5e-07,
+   "mult": 1.0,
+   "temp_c": 27.0,
+   "limit_v": 3.3,
+   "peak_v": 2.4297118214581546,
+   "time_s": 6.550097742481122e-05,
+   "violation": false,
+   "rule": "IHP-PS1.2-2.5-VGS",
+   "quantities": {
+    "VGS": {
+     "min_v": -2.4297118214581546,
+     "min_time_s": 6.550097742481122e-05,
+     "max_v": 0.006605582853371317,
+     "max_time_s": 3.031085650910534e-06,
+     "status": "unqualified",
+     "rule": "IHP-PS1.2-2.5-VGS",
+     "limit_v": 3.3,
+     "reason": "opposite-polarity VGS has no rating"
+    },
+    "VGD": {
+     "min_v": -2.4285454811101226,
+     "min_time_s": 6.5000979082873e-05,
+     "max_v": 2.406414717191513,
+     "max_time_s": 3.031085650910534e-06,
+     "status": "unqualified"
+    },
+    "VDS": {
+     "min_v": -2.4111501844197263,
+     "min_time_s": 6.034843060417017e-06,
+     "max_v": 0.0162794270772042,
+     "max_time_s": 5.950160387513514e-05,
+     "status": "unqualified"
+    },
+    "VBS": {
+     "min_v": 0.0,
+     "min_time_s": 0.0,
+     "max_v": 0.0,
+     "max_time_s": 0.0,
+     "status": "unqualified"
+    },
+    "VDB": {
+     "min_v": -2.4111501844197263,
+     "min_time_s": 6.034843060417017e-06,
+     "max_v": 0.0162794270772042,
+     "max_time_s": 5.950160387513514e-05,
+     "status": "unqualified"
+    }
+   },
+   "junctions": {
+    "drain": {
+     "status": "unqualified",
+     "peak_forward_v": 0.0162794270772042,
+     "peak_a": 6.015909103642461e-16,
+     "peak_time_s": 5.9001611001560625e-05,
+     "charge_c": 1.3474168302747643e-22,
+     "pulses": 0,
+     "max_width_s": 0.0,
+     "forward_time_s": 0,
+     "max_pulse_charge_c": 0.0,
+     "repetition_hz": null,
+     "peak_a_per_um_width": 8.355429310614529e-18
+    },
+    "source": {
+     "status": "unqualified",
+     "peak_forward_v": -0.0,
+     "peak_a": 6.335434420982991e-16,
+     "peak_time_s": 7.537755063835887e-06,
+     "charge_c": 1.7482571761700902e-22,
+     "pulses": 0,
+     "max_width_s": 0.0,
+     "forward_time_s": 0,
+     "max_pulse_charge_c": 0.0,
+     "repetition_hz": null,
+     "peak_a_per_um_width": 8.799214473587487e-18
+    }
+   }
+  },
+  {
+   "device": "xh2n",
+   "model": "sg13_hv_nmos",
+   "w_m": 2.4e-05,
+   "l_m": 6e-07,
+   "mult": 1.0,
+   "temp_c": 27.0,
+   "limit_v": 3.3,
+   "peak_v": 2.4065545367842276,
+   "time_s": 3.031085650910534e-06,
+   "violation": false,
+   "rule": "IHP-PS1.2-2.4-VGS",
+   "quantities": {
+    "VGS": {
+     "min_v": -0.029658086792670568,
+     "min_time_s": 6.550097742481122e-05,
+     "max_v": 2.4065545367842276,
+     "max_time_s": 3.031085650910534e-06,
+     "status": "unqualified",
+     "rule": "IHP-PS1.2-2.4-VGS",
+     "limit_v": 3.3,
+     "reason": "opposite-polarity VGS has no rating"
+    },
+    "VGD": {
+     "min_v": -2.4285454811101226,
+     "min_time_s": 6.5000979082873e-05,
+     "max_v": 2.406414717191513,
+     "max_time_s": 3.031085650910534e-06,
+     "status": "unqualified"
+    },
+    "VDS": {
+     "min_v": -0.01153166939182415,
+     "min_time_s": 6.034843060417017e-06,
+     "max_v": 2.416194114708564,
+     "max_time_s": 3.350161225084959e-05,
+     "status": "unqualified"
+    },
+    "VBS": {
+     "min_v": 0.0,
+     "min_time_s": 0.0,
+     "max_v": 0.0,
+     "max_time_s": 0.0,
+     "status": "unqualified"
+    },
+    "VDB": {
+     "min_v": -0.01153166939182415,
+     "min_time_s": 6.034843060417017e-06,
+     "max_v": 2.416194114708564,
+     "max_time_s": 3.350161225084959e-05,
+     "status": "unqualified"
+    }
+   },
+   "junctions": {
+    "drain": {
+     "status": "unqualified",
+     "peak_forward_v": 0.01153166939182415,
+     "peak_a": 3.197322413964112e-16,
+     "peak_time_s": 6.034843060417017e-06,
+     "charge_c": 4.563831181018188e-23,
+     "pulses": 0,
+     "max_width_s": 0.0,
+     "forward_time_s": 0,
+     "max_pulse_charge_c": 0.0,
+     "repetition_hz": null,
+     "peak_a_per_um_width": 1.3322176724850467e-17
+    },
+    "source": {
+     "status": "unqualified",
+     "peak_forward_v": 0.0,
+     "peak_a": 2.382565671433973e-16,
+     "peak_time_s": 7.5386560723491345e-06,
+     "charge_c": 7.349062151229952e-23,
+     "pulses": 0,
+     "max_width_s": 0.0,
+     "forward_time_s": 0,
+     "max_pulse_charge_c": 0.0,
+     "repetition_hz": null,
+     "peak_a_per_um_width": 9.92735696430822e-18
+    }
+   }
+  },
+  {
+   "device": "xh3p",
+   "model": "sg13_hv_pmos",
+   "w_m": 0.00035999999999999997,
+   "l_m": 5e-07,
+   "mult": 1.0,
+   "temp_c": 27.0,
+   "limit_v": 3.3,
+   "peak_v": 2.4111501844197263,
+   "time_s": 6.034843060417017e-06,
+   "violation": false,
+   "rule": "IHP-PS1.2-2.5-VGS",
+   "quantities": {
+    "VGS": {
+     "min_v": -2.4111501844197263,
+     "min_time_s": 6.034843060417017e-06,
+     "max_v": 0.0162794270772042,
+     "max_time_s": 5.950160387513514e-05,
+     "status": "unqualified",
+     "rule": "IHP-PS1.2-2.5-VGS",
+     "limit_v": 3.3,
+     "reason": "opposite-polarity VGS has no rating"
+    },
+    "VGD": {
+     "min_v": -2.41097679561496,
+     "min_time_s": 6.034843060417017e-06,
+     "max_v": 2.417142009414146,
+     "max_time_s": 4.100161342225587e-05,
+     "status": "unqualified"
+    },
+    "VDS": {
+     "min_v": -2.4134290613408775,
+     "min_time_s": 5.3502324984190956e-05,
+     "max_v": 0.03746136479007367,
+     "max_time_s": 6.03535723428901e-06,
+     "status": "unqualified"
+    },
+    "VBS": {
+     "min_v": 0.0,
+     "min_time_s": 0.0,
+     "max_v": 0.0,
+     "max_time_s": 0.0,
+     "status": "unqualified"
+    },
+    "VDB": {
+     "min_v": -2.4134290613408775,
+     "min_time_s": 5.3502324984190956e-05,
+     "max_v": 0.03746136479007367,
+     "max_time_s": 6.03535723428901e-06,
+     "status": "unqualified"
+    }
+   },
+   "junctions": {
+    "drain": {
+     "status": "unqualified",
+     "peak_forward_v": 0.03746136479007367,
+     "peak_a": 5.346705243127154e-15,
+     "peak_time_s": 6.03535723428901e-06,
+     "charge_c": 4.964183438354041e-22,
+     "pulses": 0,
+     "max_width_s": 0.0,
+     "forward_time_s": 0,
+     "max_pulse_charge_c": 0.0,
+     "repetition_hz": null,
+     "peak_a_per_um_width": 1.4851959008686543e-17
+    },
+    "source": {
+     "status": "unqualified",
+     "peak_forward_v": -0.0,
+     "peak_a": 2.4143022220748046e-14,
+     "peak_time_s": 5.750230287377197e-05,
+     "charge_c": 5.0975975157863785e-21,
+     "pulses": 0,
+     "max_width_s": 0.0,
+     "forward_time_s": 0,
+     "max_pulse_charge_c": 0.0,
+     "repetition_hz": null,
+     "peak_a_per_um_width": 6.706395061318903e-17
+    }
+   }
+  },
+  {
+   "device": "xh3n",
+   "model": "sg13_hv_nmos",
+   "w_m": 0.00011999999999999999,
+   "l_m": 6e-07,
+   "mult": 1.0,
+   "temp_c": 27.0,
+   "limit_v": 3.3,
+   "peak_v": 2.416194114708564,
+   "time_s": 3.350161225084959e-05,
+   "violation": false,
+   "rule": "IHP-PS1.2-2.4-VGS",
+   "quantities": {
+    "VGS": {
+     "min_v": -0.01153166939182415,
+     "min_time_s": 6.034843060417017e-06,
+     "max_v": 2.416194114708564,
+     "max_time_s": 3.350161225084959e-05,
+     "status": "unqualified",
+     "rule": "IHP-PS1.2-2.4-VGS",
+     "limit_v": 3.3,
+     "reason": "opposite-polarity VGS has no rating"
+    },
+    "VGD": {
+     "min_v": -2.41097679561496,
+     "min_time_s": 6.034843060417017e-06,
+     "max_v": 2.417142009414146,
+     "max_time_s": 4.100161342225587e-05,
+     "status": "unqualified"
+    },
+    "VDS": {
+     "min_v": -0.01491547677254279,
+     "min_time_s": 6.850232783832562e-05,
+     "max_v": 2.435959237202531,
+     "max_time_s": 6.03535723428901e-06,
+     "status": "unqualified"
+    },
+    "VBS": {
+     "min_v": 0.0,
+     "min_time_s": 0.0,
+     "max_v": 0.0,
+     "max_time_s": 0.0,
+     "status": "unqualified"
+    },
+    "VDB": {
+     "min_v": -0.01491547677254279,
+     "min_time_s": 6.850232783832562e-05,
+     "max_v": 2.435959237202531,
+     "max_time_s": 6.03535723428901e-06,
+     "status": "unqualified"
+    }
+   },
+   "junctions": {
+    "drain": {
+     "status": "unqualified",
+     "peak_forward_v": 0.01491547677254279,
+     "peak_a": 1.1234962867343668e-15,
+     "peak_time_s": 5.3502324984190956e-05,
+     "charge_c": 2.740327455739906e-22,
+     "pulses": 0,
+     "max_width_s": 0.0,
+     "forward_time_s": 0,
+     "max_pulse_charge_c": 0.0,
+     "repetition_hz": null,
+     "peak_a_per_um_width": 9.362469056119724e-18
+    },
+    "source": {
+     "status": "unqualified",
+     "peak_forward_v": 0.0,
+     "peak_a": 1.8519757822813718e-14,
+     "peak_time_s": 6.03529849136881e-06,
+     "charge_c": 2.321031348004047e-21,
+     "pulses": 0,
+     "max_width_s": 0.0,
+     "forward_time_s": 0,
+     "max_pulse_charge_c": 0.0,
+     "repetition_hz": null,
+     "peak_a_per_um_width": 1.5433131519011434e-16
+    }
+   }
+  },
+  {
+   "device": "xh4p",
+   "model": "sg13_hv_pmos",
+   "w_m": 0.0018,
+   "l_m": 5e-07,
+   "mult": 1.0,
+   "temp_c": 27.0,
+   "limit_v": 3.3,
+   "peak_v": 2.4134290613408775,
+   "time_s": 5.3502324984190956e-05,
+   "violation": false,
+   "rule": "IHP-PS1.2-2.5-VGS",
+   "quantities": {
+    "VGS": {
+     "min_v": -2.4134290613408775,
+     "min_time_s": 5.3502324984190956e-05,
+     "max_v": 0.03746136479007367,
+     "max_time_s": 6.03535723428901e-06,
+     "status": "unqualified",
+     "rule": "IHP-PS1.2-2.5-VGS",
+     "limit_v": 3.3,
+     "reason": "opposite-polarity VGS has no rating"
+    },
+    "VGD": {
+     "min_v": -2.4274679160858605,
+     "min_time_s": 5.950234953014505e-05,
+     "max_v": 2.435641407334656,
+     "max_time_s": 6.03535723428901e-06,
+     "status": "unqualified"
+    },
+    "VDS": {
+     "min_v": -2.4181110275443043,
+     "min_time_s": 1.004623227588032e-05,
+     "max_v": 0.0709034543664786,
+     "max_time_s": 5.950273592335218e-05,
+     "status": "unqualified"
+    },
+    "VBS": {
+     "min_v": 0.0,
+     "min_time_s": 0.0,
+     "max_v": 0.0,
+     "max_time_s": 0.0,
+     "status": "unqualified"
+    },
+    "VDB": {
+     "min_v": -2.4181110275443043,
+     "min_time_s": 1.004623227588032e-05,
+     "max_v": 0.0709034543664786,
+     "max_time_s": 5.950273592335218e-05,
+     "status": "unqualified"
+    }
+   },
+   "junctions": {
+    "drain": {
+     "status": "unqualified",
+     "peak_forward_v": 0.0709034543664786,
+     "peak_a": 6.942036389736314e-14,
+     "peak_time_s": 5.950273592335218e-05,
+     "charge_c": 7.62365676086658e-21,
+     "pulses": 0,
+     "max_width_s": 0.0,
+     "forward_time_s": 0,
+     "max_pulse_charge_c": 0.0,
+     "repetition_hz": null,
+     "peak_a_per_um_width": 3.856686883186841e-17
+    },
+    "source": {
+     "status": "unqualified",
+     "peak_forward_v": -0.0,
+     "peak_a": 1.6191055181548169e-12,
+     "peak_time_s": 3.003027333955956e-06,
+     "charge_c": 1.2871411582062726e-19,
+     "pulses": 0,
+     "max_width_s": 0.0,
+     "forward_time_s": 0,
+     "max_pulse_charge_c": 0.0,
+     "repetition_hz": null,
+     "peak_a_per_um_width": 8.99503065641565e-16
+    }
+   }
+  },
+  {
+   "device": "xh4n",
+   "model": "sg13_hv_nmos",
+   "w_m": 0.0006,
+   "l_m": 6e-07,
+   "mult": 1.0,
+   "temp_c": 27.0,
+   "limit_v": 3.3,
+   "peak_v": 2.435959237202531,
+   "time_s": 6.03535723428901e-06,
+   "violation": false,
+   "rule": "IHP-PS1.2-2.4-VGS",
+   "quantities": {
+    "VGS": {
+     "min_v": -0.01491547677254279,
+     "min_time_s": 6.850232783832562e-05,
+     "max_v": 2.435959237202531,
+     "max_time_s": 6.03535723428901e-06,
+     "status": "unqualified",
+     "rule": "IHP-PS1.2-2.4-VGS",
+     "limit_v": 3.3,
+     "reason": "opposite-polarity VGS has no rating"
+    },
+    "VGD": {
+     "min_v": -2.4274679160858605,
+     "min_time_s": 5.950234953014505e-05,
+     "max_v": 2.435641407334656,
+     "max_time_s": 6.03535723428901e-06,
+     "status": "unqualified"
+    },
+    "VDS": {
+     "min_v": -0.024696965487727263,
+     "min_time_s": 3.533290138772369e-06,
+     "max_v": 2.464433415681284,
+     "max_time_s": 5.950273592335218e-05,
+     "status": "unqualified"
+    },
+    "VBS": {
+     "min_v": 0.0,
+     "min_time_s": 0.0,
+     "max_v": 0.0,
+     "max_time_s": 0.0,
+     "status": "unqualified"
+    },
+    "VDB": {
+     "min_v": -0.024696965487727263,
+     "min_time_s": 3.533290138772369e-06,
+     "max_v": 2.464433415681284,
+     "max_time_s": 5.950273592335218e-05,
+     "status": "unqualified"
+    }
+   },
+   "junctions": {
+    "drain": {
+     "status": "unqualified",
+     "peak_forward_v": 0.024696965487727263,
+     "peak_a": 5.150884725571998e-15,
+     "peak_time_s": 1.1552142026229452e-05,
+     "charge_c": 3.955611976110718e-22,
+     "pulses": 0,
+     "max_width_s": 0.0,
+     "forward_time_s": 0,
+     "max_pulse_charge_c": 0.0,
+     "repetition_hz": null,
+     "peak_a_per_um_width": 8.58480787595333e-18
+    },
+    "source": {
+     "status": "unqualified",
+     "peak_forward_v": 0.0,
+     "peak_a": 1.1725037721319795e-12,
+     "peak_time_s": 5.950279384317261e-05,
+     "charge_c": 1.454261557303165e-19,
+     "pulses": 0,
+     "max_width_s": 0.0,
+     "forward_time_s": 0,
+     "max_pulse_charge_c": 0.0,
+     "repetition_hz": null,
+     "peak_a_per_um_width": 1.954172953553299e-15
+    }
+   }
+  },
+  {
+   "device": "xln1",
+   "model": "sg13_hv_nmos",
+   "w_m": 3.9999999999999996e-05,
+   "l_m": 6e-07,
+   "mult": 1.0,
+   "temp_c": 27.0,
+   "limit_v": 3.3,
+   "peak_v": 1.2201236593808862,
+   "time_s": 0.00010699816752563904,
+   "violation": false,
+   "rule": "IHP-PS1.2-2.4-VGS",
+   "quantities": {
+    "VGS": {
+     "min_v": -0.020850334713360175,
+     "min_time_s": 3.7703724736937084e-05,
+     "max_v": 1.2201236593808862,
+     "max_time_s": 0.00010699816752563904,
+     "status": "unqualified",
+     "rule": "IHP-PS1.2-2.4-VGS",
+     "limit_v": 3.3,
+     "reason": "opposite-polarity VGS has no rating"
+    },
+    "VGD": {
+     "min_v": -2.4001481217415144,
+     "min_time_s": 7.003579771579777e-06,
+     "max_v": 1.2159646299337405,
+     "max_time_s": 0.00018249817018773444,
+     "status": "unqualified"
+    },
+    "VDS": {
+     "min_v": -0.5536953489589416,
+     "min_time_s": 0.0001919982949168305,
+     "max_v": 2.6450805425162587,
+     "max_time_s": 5.871189657503848e-05,
+     "status": "unqualified"
+    },
+    "VBS": {
+     "min_v": 0.0,
+     "min_time_s": 0.0,
+     "max_v": 0.0,
+     "max_time_s": 0.0,
+     "status": "unqualified"
+    },
+    "VDB": {
+     "min_v": -0.5536953489589416,
+     "min_time_s": 0.0001919982949168305,
+     "max_v": 2.6450805425162587,
+     "max_time_s": 5.871189657503848e-05,
+     "status": "unqualified"
+    }
+   },
+   "junctions": {
+    "drain": {
+     "status": "unqualified",
+     "peak_forward_v": 0.5536953489589416,
+     "peak_a": 3.820699378185403e-10,
+     "peak_time_s": 0.000206498329281845,
+     "charge_c": 9.42005856991941e-18,
+     "pulses": 444,
+     "max_width_s": 1.549877432204796e-10,
+     "forward_time_s": 6.564946524240476e-08,
+     "max_pulse_charge_c": 2.1249148721349464e-20,
+     "repetition_hz": 2000000.0236035497,
+     "peak_a_per_um_width": 9.551748445463507e-12
+    },
+    "source": {
+     "status": "unqualified",
+     "peak_forward_v": 0.0,
+     "peak_a": 3.438942372759805e-14,
+     "peak_time_s": 0.00015371188410770123,
+     "charge_c": 6.626744151679935e-22,
+     "pulses": 0,
+     "max_width_s": 0.0,
+     "forward_time_s": 0,
+     "max_pulse_charge_c": 0.0,
+     "repetition_hz": null,
+     "peak_a_per_um_width": 8.597355931899513e-16
+    }
+   }
+  },
+  {
+   "device": "xln2",
+   "model": "sg13_hv_nmos",
+   "w_m": 3.9999999999999996e-05,
+   "l_m": 6e-07,
+   "mult": 1.0,
+   "temp_c": 27.0,
+   "limit_v": 3.3,
+   "peak_v": 1.2130534821290964,
+   "time_s": 2.8660375556319218e-05,
+   "violation": false,
+   "rule": "IHP-PS1.2-2.4-VGS",
+   "quantities": {
+    "VGS": {
+     "min_v": -0.009754547808043523,
+     "min_time_s": 5.4980672448145265e-06,
+     "max_v": 1.2130534821290964,
+     "max_time_s": 2.8660375556319218e-05,
+     "status": "unqualified",
+     "rule": "IHP-PS1.2-2.4-VGS",
+     "limit_v": 3.3,
+     "reason": "opposite-polarity VGS has no rating"
+    },
+    "VGD": {
+     "min_v": -2.3966818945797566,
+     "min_time_s": 5.449806977121056e-05,
+     "max_v": 1.2122544116986147,
+     "max_time_s": 2.8660380048150163e-05,
+     "status": "unqualified"
+    },
+    "VDS": {
+     "min_v": -0.4521350262422874,
+     "min_time_s": 3.6198972207393476e-05,
+     "max_v": 2.5414866293442135,
+     "max_time_s": 5.24981962562878e-05,
+     "status": "unqualified"
+    },
+    "VBS": {
+     "min_v": 0.0,
+     "min_time_s": 0.0,
+     "max_v": 0.0,
+     "max_time_s": 0.0,
+     "status": "unqualified"
+    },
+    "VDB": {
+     "min_v": -0.4521350262422874,
+     "min_time_s": 3.6198972207393476e-05,
+     "max_v": 2.5414866293442135,
+     "max_time_s": 5.24981962562878e-05,
+     "status": "unqualified"
+    }
+   },
+   "junctions": {
+    "drain": {
+     "status": "unqualified",
+     "peak_forward_v": 0.4521350262422874,
+     "peak_a": 5.984602577596052e-11,
+     "peak_time_s": 6.12119957452901e-05,
+     "charge_c": 1.6636985745034917e-18,
+     "pulses": 444,
+     "max_width_s": 2.042170106590223e-10,
+     "forward_time_s": 8.994745810945378e-08,
+     "max_pulse_charge_c": 3.757242849798592e-21,
+     "repetition_hz": 1998406.24033359,
+     "peak_a_per_um_width": 1.496150644399013e-12
+    },
+    "source": {
+     "status": "unqualified",
+     "peak_forward_v": 0.0,
+     "peak_a": 1.1646585201511423e-14,
+     "peak_time_s": 0.00015049817507719007,
+     "charge_c": 4.657086427994959e-22,
+     "pulses": 0,
+     "max_width_s": 0.0,
+     "forward_time_s": 0,
+     "max_pulse_charge_c": 0.0,
+     "repetition_hz": null,
+     "peak_a_per_um_width": 2.911646300377856e-16
+    }
+   }
+  },
+  {
+   "device": "xlp1",
+   "model": "sg13_hv_pmos",
+   "w_m": 3e-06,
+   "l_m": 5e-07,
+   "mult": 1.0,
+   "temp_c": 27.0,
+   "limit_v": 3.3,
+   "peak_v": 2.851995421793299,
+   "time_s": 6.12119875186711e-05,
+   "violation": false,
+   "rule": "IHP-PS1.2-2.5-VGS",
+   "quantities": {
+    "VGS": {
+     "min_v": -2.851995421793299,
+     "min_time_s": 6.12119875186711e-05,
+     "max_v": 0.14151995875733014,
+     "max_time_s": 5.24981962562878e-05,
+     "status": "unqualified",
+     "rule": "IHP-PS1.2-2.5-VGS",
+     "limit_v": 3.3,
+     "reason": "opposite-polarity VGS has no rating"
+    },
+    "VGD": {
+     "min_v": -3.0139135853597807,
+     "min_time_s": 5.871189657503848e-05,
+     "max_v": 2.5665306250266324,
+     "max_time_s": 7.299820253307093e-05,
+     "status": "unqualified"
+    },
+    "VDS": {
+     "min_v": -2.9535090013347194,
+     "min_time_s": 0.0001919982949168305,
+     "max_v": 0.24515680188723055,
+     "max_time_s": 0.00015371189665017762,
+     "status": "unqualified"
+    },
+    "VBS": {
+     "min_v": 0.0,
+     "min_time_s": 0.0,
+     "max_v": 0.0,
+     "max_time_s": 0.0,
+     "status": "unqualified"
+    },
+    "VDB": {
+     "min_v": -2.9535090013347194,
+     "min_time_s": 0.0001919982949168305,
+     "max_v": 0.24515680188723055,
+     "max_time_s": 0.00015371189665017762,
+     "status": "unqualified"
+    }
+   },
+   "junctions": {
+    "drain": {
+     "status": "unqualified",
+     "peak_forward_v": 0.24515680188723055,
+     "peak_a": 1.0259742189921935e-14,
+     "peak_time_s": 2.3123573839279817e-05,
+     "charge_c": 9.782406607894981e-23,
+     "pulses": 0,
+     "max_width_s": 0.0,
+     "forward_time_s": 0,
+     "max_pulse_charge_c": 0.0,
+     "repetition_hz": null,
+     "peak_a_per_um_width": 3.4199140633073116e-15
+    },
+    "source": {
+     "status": "unqualified",
+     "peak_forward_v": -0.0,
+     "peak_a": 3.1037080063625777e-17,
+     "peak_time_s": 3.268356749879055e-05,
+     "charge_c": 2.030842160966725e-24,
+     "pulses": 0,
+     "max_width_s": 0.0,
+     "forward_time_s": 0,
+     "max_pulse_charge_c": 0.0,
+     "repetition_hz": null,
+     "peak_a_per_um_width": 1.0345693354541925e-17
+    }
+   }
+  },
+  {
+   "device": "xlp2",
+   "model": "sg13_hv_pmos",
+   "w_m": 3e-06,
+   "l_m": 5e-07,
+   "mult": 1.0,
+   "temp_c": 27.0,
+   "limit_v": 3.3,
+   "peak_v": 2.9535090013347194,
+   "time_s": 0.0001919982949168305,
+   "violation": false,
+   "rule": "IHP-PS1.2-2.5-VGS",
+   "quantities": {
+    "VGS": {
+     "min_v": -2.9535090013347194,
+     "min_time_s": 0.0001919982949168305,
+     "max_v": 0.24515680188723055,
+     "max_time_s": 0.00015371189665017762,
+     "status": "unqualified",
+     "rule": "IHP-PS1.2-2.5-VGS",
+     "limit_v": 3.3,
+     "reason": "opposite-polarity VGS has no rating"
+    },
+    "VGD": {
+     "min_v": -2.5665306250266324,
+     "min_time_s": 7.299820253307093e-05,
+     "max_v": 3.0139135853597807,
+     "max_time_s": 5.871189657503848e-05,
+     "status": "unqualified"
+    },
+    "VDS": {
+     "min_v": -2.851995421793299,
+     "min_time_s": 6.12119875186711e-05,
+     "max_v": 0.14151995875733014,
+     "max_time_s": 5.24981962562878e-05,
+     "status": "unqualified"
+    },
+    "VBS": {
+     "min_v": 0.0,
+     "min_time_s": 0.0,
+     "max_v": 0.0,
+     "max_time_s": 0.0,
+     "status": "unqualified"
+    },
+    "VDB": {
+     "min_v": -2.851995421793299,
+     "min_time_s": 6.12119875186711e-05,
+     "max_v": 0.14151995875733014,
+     "max_time_s": 5.24981962562878e-05,
+     "status": "unqualified"
+    }
+   },
+   "junctions": {
+    "drain": {
+     "status": "unqualified",
+     "peak_forward_v": 0.14151995875733014,
+     "peak_a": 1.1454443734747922e-15,
+     "peak_time_s": 7.699819759753973e-05,
+     "charge_c": 1.869956852659379e-23,
+     "pulses": 0,
+     "max_width_s": 0.0,
+     "forward_time_s": 0,
+     "max_pulse_charge_c": 0.0,
+     "repetition_hz": null,
+     "peak_a_per_um_width": 3.8181479115826407e-16
+    },
+    "source": {
+     "status": "unqualified",
+     "peak_forward_v": -0.0,
+     "peak_a": 3.243099419805945e-17,
+     "peak_time_s": 3.2683573722128404e-05,
+     "charge_c": 1.9956137725668288e-24,
+     "pulses": 0,
+     "max_width_s": 0.0,
+     "forward_time_s": 0,
+     "max_pulse_charge_c": 0.0,
+     "repetition_hz": null,
+     "peak_a_per_um_width": 1.081033139935315e-17
+    }
+   }
+  },
+  {
+   "device": "xl1p",
+   "model": "sg13_hv_pmos",
+   "w_m": 9e-06,
+   "l_m": 5e-07,
+   "mult": 1.0,
+   "temp_c": 27.0,
+   "limit_v": 3.3,
+   "peak_v": 2.851995421793299,
+   "time_s": 6.12119875186711e-05,
+   "violation": false,
+   "rule": "IHP-PS1.2-2.5-VGS",
+   "quantities": {
+    "VGS": {
+     "min_v": -2.851995421793299,
+     "min_time_s": 6.12119875186711e-05,
+     "max_v": 0.14151995875733014,
+     "max_time_s": 5.24981962562878e-05,
+     "status": "unqualified",
+     "rule": "IHP-PS1.2-2.5-VGS",
+     "limit_v": 3.3,
+     "reason": "opposite-polarity VGS has no rating"
+    },
+    "VGD": {
+     "min_v": -2.84142957561218,
+     "min_time_s": 2.2620198394905217e-05,
+     "max_v": 2.536050988218088,
+     "max_time_s": 5.24981962562878e-05,
+     "status": "unqualified"
+    },
+    "VDS": {
+     "min_v": -2.454270131574568,
+     "min_time_s": 4.39983130151017e-05,
+     "max_v": 0.05581599667477066,
+     "max_time_s": 4.621227923187002e-05,
+     "status": "unqualified"
+    },
+    "VBS": {
+     "min_v": 0.0,
+     "min_time_s": 0.0,
+     "max_v": 0.0,
+     "max_time_s": 0.0,
+     "status": "unqualified"
+    },
+    "VDB": {
+     "min_v": -2.454270131574568,
+     "min_time_s": 4.39983130151017e-05,
+     "max_v": 0.05581599667477066,
+     "max_time_s": 4.621227923187002e-05,
+     "status": "unqualified"
+    }
+   },
+   "junctions": {
+    "drain": {
+     "status": "unqualified",
+     "peak_forward_v": 0.05581599667477066,
+     "peak_a": 4.731659046303839e-16,
+     "peak_time_s": 1.3564004007750528e-05,
+     "charge_c": 4.3007762856982695e-23,
+     "pulses": 0,
+     "max_width_s": 0.0,
+     "forward_time_s": 0,
+     "max_pulse_charge_c": 0.0,
+     "repetition_hz": null,
+     "peak_a_per_um_width": 5.2573989403375986e-17
+    },
+    "source": {
+     "status": "unqualified",
+     "peak_forward_v": -0.0,
+     "peak_a": 6.505063538993388e-17,
+     "peak_time_s": 9.449825351095832e-05,
+     "charge_c": 3.1507934903057163e-24,
+     "pulses": 0,
+     "max_width_s": 0.0,
+     "forward_time_s": 0,
+     "max_pulse_charge_c": 0.0,
+     "repetition_hz": null,
+     "peak_a_per_um_width": 7.22784837665932e-18
+    }
+   }
+  },
+  {
+   "device": "xl1n",
+   "model": "sg13_hv_nmos",
+   "w_m": 3e-06,
+   "l_m": 6e-07,
+   "mult": 1.0,
+   "temp_c": 27.0,
+   "limit_v": 3.3,
+   "peak_v": 2.5414866293442135,
+   "time_s": 5.24981962562878e-05,
+   "violation": false,
+   "rule": "IHP-PS1.2-2.4-VGS",
+   "quantities": {
+    "VGS": {
+     "min_v": -0.4521350262422874,
+     "min_time_s": 3.6198972207393476e-05,
+     "max_v": 2.5414866293442135,
+     "max_time_s": 5.24981962562878e-05,
+     "status": "unqualified",
+     "rule": "IHP-PS1.2-2.4-VGS",
+     "limit_v": 3.3,
+     "reason": "opposite-polarity VGS has no rating"
+    },
+    "VGD": {
+     "min_v": -2.84142957561218,
+     "min_time_s": 2.2620198394905217e-05,
+     "max_v": 2.536050988218088,
+     "max_time_s": 5.24981962562878e-05,
+     "status": "unqualified"
+    },
+    "VDS": {
+     "min_v": -0.054506145304174,
+     "min_time_s": 3.4983129918972356e-06,
+     "max_v": 2.4551541338994367,
+     "max_time_s": 4.5712280290797664e-05,
+     "status": "unqualified"
+    },
+    "VBS": {
+     "min_v": 0.0,
+     "min_time_s": 0.0,
+     "max_v": 0.0,
+     "max_time_s": 0.0,
+     "status": "unqualified"
+    },
+    "VDB": {
+     "min_v": -0.054506145304174,
+     "min_time_s": 3.4983129918972356e-06,
+     "max_v": 2.4551541338994367,
+     "max_time_s": 4.5712280290797664e-05,
+     "status": "unqualified"
+    }
+   },
+   "junctions": {
+    "drain": {
+     "status": "unqualified",
+     "peak_forward_v": 0.054506145304174,
+     "peak_a": 3.1477062960459153e-16,
+     "peak_time_s": 3.94983149317216e-05,
+     "charge_c": 1.0639959630368721e-23,
+     "pulses": 0,
+     "max_width_s": 0.0,
+     "forward_time_s": 0,
+     "max_pulse_charge_c": 0.0,
+     "repetition_hz": null,
+     "peak_a_per_um_width": 1.049235432015305e-16
+    },
+    "source": {
+     "status": "unqualified",
+     "peak_forward_v": 0.0,
+     "peak_a": 3.606411693271609e-17,
+     "peak_time_s": 1.7083642884776663e-05,
+     "charge_c": 5.454116817187596e-24,
+     "pulses": 0,
+     "max_width_s": 0.0,
+     "forward_time_s": 0,
+     "max_pulse_charge_c": 0.0,
+     "repetition_hz": null,
+     "peak_a_per_um_width": 1.2021372310905363e-17
+    }
+   }
+  },
+  {
+   "device": "xl2p",
+   "model": "sg13_hv_pmos",
+   "w_m": 3.6e-05,
+   "l_m": 5e-07,
+   "mult": 1.0,
+   "temp_c": 27.0,
+   "limit_v": 3.3,
+   "peak_v": 2.454270131574568,
+   "time_s": 4.39983130151017e-05,
+   "violation": false,
+   "rule": "IHP-PS1.2-2.5-VGS",
+   "quantities": {
+    "VGS": {
+     "min_v": -2.454270131574568,
+     "min_time_s": 4.39983130151017e-05,
+     "max_v": 0.05581599667477066,
+     "max_time_s": 4.621227923187002e-05,
+     "status": "unqualified",
+     "rule": "IHP-PS1.2-2.5-VGS",
+     "limit_v": 3.3,
+     "reason": "opposite-polarity VGS has no rating"
+    },
+    "VGD": {
+     "min_v": -2.451163944243666,
+     "min_time_s": 7.499831597501567e-05,
+     "max_v": 2.455132490081703,
+     "max_time_s": 1.0048650262030417e-05,
+     "status": "unqualified"
+    },
+    "VDS": {
+     "min_v": -2.428598464177865,
+     "min_time_s": 0.00010521261356996846,
+     "max_v": 0.06025558686668164,
+     "max_time_s": 0.0001804985155257208,
+     "status": "unqualified"
+    },
+    "VBS": {
+     "min_v": 0.0,
+     "min_time_s": 0.0,
+     "max_v": 0.0,
+     "max_time_s": 0.0,
+     "status": "unqualified"
+    },
+    "VDB": {
+     "min_v": -2.428598464177865,
+     "min_time_s": 0.00010521261356996846,
+     "max_v": 0.06025558686668164,
+     "max_time_s": 0.0001804985155257208,
+     "status": "unqualified"
+    }
+   },
+   "junctions": {
+    "drain": {
+     "status": "unqualified",
+     "peak_forward_v": 0.06025558686668164,
+     "peak_a": 1.6308255056799963e-15,
+     "peak_time_s": 0.0001639985191347489,
+     "charge_c": 9.871516832345736e-23,
+     "pulses": 0,
+     "max_width_s": 0.0,
+     "forward_time_s": 0,
+     "max_pulse_charge_c": 0.0,
+     "repetition_hz": null,
+     "peak_a_per_um_width": 4.5300708491111005e-17
+    },
+    "source": {
+     "status": "unqualified",
+     "peak_forward_v": -0.0,
+     "peak_a": 4.807744538303197e-16,
+     "peak_time_s": 1.1052752806224617e-05,
+     "charge_c": 5.2769892578295075e-23,
+     "pulses": 0,
+     "max_width_s": 0.0,
+     "forward_time_s": 0,
+     "max_pulse_charge_c": 0.0,
+     "repetition_hz": null,
+     "peak_a_per_um_width": 1.3354845939731102e-17
+    }
+   }
+  },
+  {
+   "device": "xl2n",
+   "model": "sg13_hv_nmos",
+   "w_m": 1.2e-05,
+   "l_m": 6e-07,
+   "mult": 1.0,
+   "temp_c": 27.0,
+   "limit_v": 3.3,
+   "peak_v": 2.4551541338994367,
+   "time_s": 4.5712280290797664e-05,
+   "violation": false,
+   "rule": "IHP-PS1.2-2.4-VGS",
+   "quantities": {
+    "VGS": {
+     "min_v": -0.054506145304174,
+     "min_time_s": 3.4983129918972356e-06,
+     "max_v": 2.4551541338994367,
+     "max_time_s": 4.5712280290797664e-05,
+     "status": "unqualified",
+     "rule": "IHP-PS1.2-2.4-VGS",
+     "limit_v": 3.3,
+     "reason": "opposite-polarity VGS has no rating"
+    },
+    "VGD": {
+     "min_v": -2.451163944243666,
+     "min_time_s": 7.499831597501567e-05,
+     "max_v": 2.455132490081703,
+     "max_time_s": 1.0048650262030417e-05,
+     "status": "unqualified"
+    },
+    "VDS": {
+     "min_v": -0.029327848163396508,
+     "min_time_s": 0.00010771261397019366,
+     "max_v": 2.4595357434019194,
+     "max_time_s": 3.999851499363868e-05,
+     "status": "unqualified"
+    },
+    "VBS": {
+     "min_v": 0.0,
+     "min_time_s": 0.0,
+     "max_v": 0.0,
+     "max_time_s": 0.0,
+     "status": "unqualified"
+    },
+    "VDB": {
+     "min_v": -0.029327848163396508,
+     "min_time_s": 0.00010771261397019366,
+     "max_v": 2.4595357434019194,
+     "max_time_s": 3.999851499363868e-05,
+     "status": "unqualified"
+    }
+   },
+   "junctions": {
+    "drain": {
+     "status": "unqualified",
+     "peak_forward_v": 0.029327848163396508,
+     "peak_a": 4.985126479576605e-16,
+     "peak_time_s": 0.00010421261497506039,
+     "charge_c": 3.71210351205754e-23,
+     "pulses": 0,
+     "max_width_s": 0.0,
+     "forward_time_s": 0,
+     "max_pulse_charge_c": 0.0,
+     "repetition_hz": null,
+     "peak_a_per_um_width": 4.1542720663138377e-17
+    },
+    "source": {
+     "status": "unqualified",
+     "peak_forward_v": 0.0,
+     "peak_a": 2.70892781833556e-16,
+     "peak_time_s": 4.79984406204925e-05,
+     "charge_c": 2.3241815855967775e-23,
+     "pulses": 0,
+     "max_width_s": 0.0,
+     "forward_time_s": 0,
+     "max_pulse_charge_c": 0.0,
+     "repetition_hz": null,
+     "peak_a_per_um_width": 2.2574398486129666e-17
+    }
+   }
+  },
+  {
+   "device": "xl3p",
+   "model": "sg13_hv_pmos",
+   "w_m": 0.000144,
+   "l_m": 5e-07,
+   "mult": 1.0,
+   "temp_c": 27.0,
+   "limit_v": 3.3,
+   "peak_v": 2.428598464177865,
+   "time_s": 0.00010521261356996846,
+   "violation": false,
+   "rule": "IHP-PS1.2-2.5-VGS",
+   "quantities": {
+    "VGS": {
+     "min_v": -2.428598464177865,
+     "min_time_s": 0.00010521261356996846,
+     "max_v": 0.06025558686668164,
+     "max_time_s": 0.0001804985155257208,
+     "status": "unqualified",
+     "rule": "IHP-PS1.2-2.5-VGS",
+     "limit_v": 3.3,
+     "reason": "opposite-polarity VGS has no rating"
+    },
+    "VGD": {
+     "min_v": -2.433199202529379,
+     "min_time_s": 1.1554930694554332e-05,
+     "max_v": 2.458781936558375,
+     "max_time_s": 0.00020649851590363126,
+     "status": "unqualified"
+    },
+    "VDS": {
+     "min_v": -2.423268183500852,
+     "min_time_s": 4.9498778988058316e-05,
+     "max_v": 0.06093573214629355,
+     "max_time_s": 9.22129211481565e-05,
+     "status": "unqualified"
+    },
+    "VBS": {
+     "min_v": 0.0,
+     "min_time_s": 0.0,
+     "max_v": 0.0,
+     "max_time_s": 0.0,
+     "status": "unqualified"
+    },
+    "VDB": {
+     "min_v": -2.423268183500852,
+     "min_time_s": 4.9498778988058316e-05,
+     "max_v": 0.06093573214629355,
+     "max_time_s": 9.22129211481565e-05,
+     "status": "unqualified"
+    }
+   },
+   "junctions": {
+    "drain": {
+     "status": "unqualified",
+     "peak_forward_v": 0.06093573214629355,
+     "peak_a": 5.411726090026142e-15,
+     "peak_time_s": 7.921292613917013e-05,
+     "charge_c": 5.1895338735163865e-22,
+     "pulses": 0,
+     "max_width_s": 0.0,
+     "forward_time_s": 0,
+     "max_pulse_charge_c": 0.0,
+     "repetition_hz": null,
+     "peak_a_per_um_width": 3.75814311807371e-17
+    },
+    "source": {
+     "status": "unqualified",
+     "peak_forward_v": -0.0,
+     "peak_a": 9.99888648986858e-15,
+     "peak_time_s": 0.00021449873379775154,
+     "charge_c": 9.81718335031357e-22,
+     "pulses": 0,
+     "max_width_s": 0.0,
+     "forward_time_s": 0,
+     "max_pulse_charge_c": 0.0,
+     "repetition_hz": null,
+     "peak_a_per_um_width": 6.943671173519848e-17
+    }
+   }
+  },
+  {
+   "device": "xl3n",
+   "model": "sg13_hv_nmos",
+   "w_m": 4.8e-05,
+   "l_m": 6e-07,
+   "mult": 1.0,
+   "temp_c": 27.0,
+   "limit_v": 3.3,
+   "peak_v": 2.4595357434019194,
+   "time_s": 3.999851499363868e-05,
+   "violation": false,
+   "rule": "IHP-PS1.2-2.4-VGS",
+   "quantities": {
+    "VGS": {
+     "min_v": -0.029327848163396508,
+     "min_time_s": 0.00010771261397019366,
+     "max_v": 2.4595357434019194,
+     "max_time_s": 3.999851499363868e-05,
+     "status": "unqualified",
+     "rule": "IHP-PS1.2-2.4-VGS",
+     "limit_v": 3.3,
+     "reason": "opposite-polarity VGS has no rating"
+    },
+    "VGD": {
+     "min_v": -2.433199202529379,
+     "min_time_s": 1.1554930694554332e-05,
+     "max_v": 2.458781936558375,
+     "max_time_s": 0.00020649851590363126,
+     "status": "unqualified"
+    },
+    "VDS": {
+     "min_v": -0.024682504030997622,
+     "min_time_s": 3.949877972593364e-05,
+     "max_v": 2.4599324731948,
+     "max_time_s": 8.921292204152175e-05,
+     "status": "unqualified"
+    },
+    "VBS": {
+     "min_v": 0.0,
+     "min_time_s": 0.0,
+     "max_v": 0.0,
+     "max_time_s": 0.0,
+     "status": "unqualified"
+    },
+    "VDB": {
+     "min_v": -0.024682504030997622,
+     "min_time_s": 3.949877972593364e-05,
+     "max_v": 2.4599324731948,
+     "max_time_s": 8.921292204152175e-05,
+     "status": "unqualified"
+    }
+   },
+   "junctions": {
+    "drain": {
+     "status": "unqualified",
+     "peak_forward_v": 0.024682504030997622,
+     "peak_a": 1.1798197718931484e-15,
+     "peak_time_s": 8.799878300737589e-05,
+     "charge_c": 6.75782447946207e-23,
+     "pulses": 0,
+     "max_width_s": 0.0,
+     "forward_time_s": 0,
+     "max_pulse_charge_c": 0.0,
+     "repetition_hz": null,
+     "peak_a_per_um_width": 2.4579578581107258e-17
+    },
+    "source": {
+     "status": "unqualified",
+     "peak_forward_v": 0.0,
+     "peak_a": 3.790180461876281e-15,
+     "peak_time_s": 5.271285897325949e-05,
+     "charge_c": 3.7490590246920194e-22,
+     "pulses": 0,
+     "max_width_s": 0.0,
+     "forward_time_s": 0,
+     "max_pulse_charge_c": 0.0,
+     "repetition_hz": null,
+     "peak_a_per_um_width": 7.896209295575584e-17
+    }
+   }
+  },
+  {
+   "device": "xl4p",
+   "model": "sg13_hv_pmos",
+   "w_m": 0.0007199999999999999,
+   "l_m": 5e-07,
+   "mult": 1.0,
+   "temp_c": 27.0,
+   "limit_v": 3.3,
+   "peak_v": 2.423268183500852,
+   "time_s": 4.9498778988058316e-05,
+   "violation": false,
+   "rule": "IHP-PS1.2-2.5-VGS",
+   "quantities": {
+    "VGS": {
+     "min_v": -2.423268183500852,
+     "min_time_s": 4.9498778988058316e-05,
+     "max_v": 0.06093573214629355,
+     "max_time_s": 9.22129211481565e-05,
+     "status": "unqualified",
+     "rule": "IHP-PS1.2-2.5-VGS",
+     "limit_v": 3.3,
+     "reason": "opposite-polarity VGS has no rating"
+    },
+    "VGD": {
+     "min_v": -2.4224259842554297,
+     "min_time_s": 9.049878310435735e-05,
+     "max_v": 2.616144315564236,
+     "max_time_s": 5.537955112940569e-06,
+     "status": "unqualified"
+    },
+    "VDS": {
+     "min_v": -2.6133875931760615,
+     "min_time_s": 6.471319232727679e-05,
+     "max_v": 0.04502652427521081,
+     "max_time_s": 0.00021449907638949295,
+     "status": "unqualified"
+    },
+    "VBS": {
+     "min_v": 0.0,
+     "min_time_s": 0.0,
+     "max_v": 0.0,
+     "max_time_s": 0.0,
+     "status": "unqualified"
+    },
+    "VDB": {
+     "min_v": -2.6133875931760615,
+     "min_time_s": 6.471319232727679e-05,
+     "max_v": 0.04502652427521081,
+     "max_time_s": 0.00021449907638949295,
+     "status": "unqualified"
+    }
+   },
+   "junctions": {
+    "drain": {
+     "status": "unqualified",
+     "peak_forward_v": 0.04502652427521081,
+     "peak_a": 1.312373112042876e-14,
+     "peak_time_s": 0.0001954990743227627,
+     "charge_c": 9.916161385041315e-22,
+     "pulses": 0,
+     "max_width_s": 0.0,
+     "forward_time_s": 0,
+     "max_pulse_charge_c": 0.0,
+     "repetition_hz": null,
+     "peak_a_per_um_width": 1.8227404333928837e-17
+    },
+    "source": {
+     "status": "unqualified",
+     "peak_forward_v": -0.0,
+     "peak_a": 1.6936768281868605e-13,
+     "peak_time_s": 5.671324023642246e-05,
+     "charge_c": 1.990616602679699e-20,
+     "pulses": 0,
+     "max_width_s": 0.0,
+     "forward_time_s": 0,
+     "max_pulse_charge_c": 0.0,
+     "repetition_hz": null,
+     "peak_a_per_um_width": 2.352328928037307e-16
+    }
+   }
+  },
+  {
+   "device": "xl4n",
+   "model": "sg13_hv_nmos",
+   "w_m": 0.00023999999999999998,
+   "l_m": 6e-07,
+   "mult": 1.0,
+   "temp_c": 27.0,
+   "limit_v": 3.3,
+   "peak_v": 2.4599324731948,
+   "time_s": 8.921292204152175e-05,
+   "violation": false,
+   "rule": "IHP-PS1.2-2.4-VGS",
+   "quantities": {
+    "VGS": {
+     "min_v": -0.024682504030997622,
+     "min_time_s": 3.949877972593364e-05,
+     "max_v": 2.4599324731948,
+     "max_time_s": 8.921292204152175e-05,
+     "status": "unqualified",
+     "rule": "IHP-PS1.2-2.4-VGS",
+     "limit_v": 3.3,
+     "reason": "opposite-polarity VGS has no rating"
+    },
+    "VGD": {
+     "min_v": -2.4224259842554297,
+     "min_time_s": 9.049878310435735e-05,
+     "max_v": 2.616144315564236,
+     "max_time_s": 5.537955112940569e-06,
+     "status": "unqualified"
+    },
+    "VDS": {
+     "min_v": -0.21687729115047455,
+     "min_time_s": 6.471319232727679e-05,
+     "max_v": 2.4416262472711847,
+     "max_time_s": 0.00021449907638949295,
+     "status": "unqualified"
+    },
+    "VBS": {
+     "min_v": 0.0,
+     "min_time_s": 0.0,
+     "max_v": 0.0,
+     "max_time_s": 0.0,
+     "status": "unqualified"
+    },
+    "VDB": {
+     "min_v": -0.21687729115047455,
+     "min_time_s": 6.471319232727679e-05,
+     "max_v": 2.4416262472711847,
+     "max_time_s": 0.00021449907638949295,
+     "status": "unqualified"
+    }
+   },
+   "junctions": {
+    "drain": {
+     "status": "unqualified",
+     "peak_forward_v": 0.21687729115047455,
+     "peak_a": 7.472002186702506e-13,
+     "peak_time_s": 3.0672564852442496e-05,
+     "charge_c": 9.97319427688983e-20,
+     "pulses": 0,
+     "max_width_s": 0.0,
+     "forward_time_s": 0,
+     "max_pulse_charge_c": 0.0,
+     "repetition_hz": null,
+     "peak_a_per_um_width": 3.113334244459378e-15
+    },
+    "source": {
+     "status": "unqualified",
+     "peak_forward_v": 0.0,
+     "peak_a": 1.6540933843018754e-13,
+     "peak_time_s": 0.00021449906654664267,
+     "charge_c": 1.8204478727275502e-20,
+     "pulses": 0,
+     "max_width_s": 0.0,
+     "forward_time_s": 0,
+     "max_pulse_charge_c": 0.0,
+     "repetition_hz": null,
+     "peak_a_per_um_width": 6.892055767924482e-16
+    }
+   }
+  }
+ ]
+}

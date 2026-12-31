@@ -33,6 +33,8 @@ python3 -m harness.cli run nominal-switching --num-threads 1 --timeout 2400 \
 
 The `gear` integration and tight tolerances in `tb.json` are needed for convergence: with default tolerances, or with 0 V ammeters in series with the power-switch drains, the transient stops with "timestep too small" at a switching edge. A change to the circuit or stimulus can bring that back.
 
+[`sizing-screen/`](sizing-screen/README.md): periodic-steady-state sweeps of switch width and dead time, the PVT/load grid and bias extremes at the selected setting, and one start-up from zero. It is a screen, not the milestone B qualification.
+
 [`body-diode/`](body-diode/testbench/tb.json): imposed drain excursions that check the junction current the monitors read from the model against a series bulk ammeter. Not a commutation simulation.
 
 [`smoke/`](smoke/testbench/tb.json): one HV and one LV MOSFET of each polarity and a `cap_cmim`, showing the models load and simulate. Its supplies are bench supplies (2.5 V for HV, 1.2 V for LV), not `VIN`, and it says nothing about the converter.
