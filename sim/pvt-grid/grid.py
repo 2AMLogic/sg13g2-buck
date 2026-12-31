@@ -380,9 +380,10 @@ def main() -> int:
     out["total_s"] = round(clock.monotonic() - began, 1)
     out["scorer_peak_rss_kb"] = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
     result = outdir / f"{name}.json"
-    with tempfile.NamedTemporaryFile(mode="w", dir=outdir, delete=False, suffix=".tmp") as handle:
-        handle.write(json.dumps(out, indent=1) + "\n")
-    Path(handle.name).replace(result)
+    target = result.with_suffix(".json.tmp") if seed is not None else result
+    target.write_text(json.dumps(out, indent=1) + "\n")
+    if seed is not None:
+        target.replace(result)
     if scratch is not None:
         scratch.cleanup()
     elif args.command == "run" and not args.keep_wave:
