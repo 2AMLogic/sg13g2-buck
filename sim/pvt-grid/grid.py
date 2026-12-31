@@ -259,8 +259,7 @@ def score_case(case: dict, wave: Path, outdir: Path, out: dict) -> None:
                                    if e["dead_time_s"] is not None), default=None),
                 "not_settled": sum(not e["gates_settled"] for e in chosen)}
         held["edges_whole_run"] = worst
-        if "seed" in case:
-            held["holdoff"] = com["holdoff"]
+        held["holdoff"] = com["holdoff"]
         return com
 
     report = plan.score(wave, case["temp_c"], analyze, "commutation")

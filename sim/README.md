@@ -41,6 +41,8 @@ The `gear` integration and tight tolerances in `tb.json` are needed for converge
 
 [`mismatch/`](mismatch/README.md) exercises fixed MOS mismatch seeds on the selected full-filter grid and reconciles coverage against all 27,000 required samples. The [pilot record](mismatch/records/20261231-190932-a8475d5.md) reports two startup hold-off failures in six sampled transients and estimates the full campaign cost.
 
+[`holdoff/`](holdoff/README.md): start-up hold-off of both power switches over the 135 tuples, with and without the high-side keeper `Rkhq`. The [record](holdoff/records/20261231-205500-918a4f0.md) reports the defect it fixes.
+
 [`power-budget/`](power-budget/README.md): the preliminary resistance and EM budget of milestone D, calculated from the grid's rated-load currents and an assumed floorplan. The [budget record](power-budget/records/20261231-162608-eef7cff.md) lists the allocation it breaks and the items pending qualification.
 
 [`body-diode/`](body-diode/testbench/tb.json): imposed drain excursions that check the junction current the monitors read from the model against a series bulk ammeter. Not a commutation simulation.

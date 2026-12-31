@@ -36,6 +36,10 @@ This fleet shard runs one rated-load sample using B’s entry point.
     --output sim/mismatch/_build/runs --wait-for-capacity 600 --out ./collected
 ```
 
+## Stage revision
+
+The pilot measured the stage without `Rkhq`, the keeper that now holds the high-side switch off during the supply ramp ([hold-off screen](../holdoff/README.md)). `report.py` compares each deck with the current checkout, so recheck the pilot archive from its own revision (`git worktree add <dir> f5a751a`). Pilot samples do not count towards the matrix for the revised stage.
+
 Use the Cartesian product of `python3 sim/pvt-grid/grid.py list` and integers 1 through 200 for the full campaign. Pass the collected root(s) to `report.py` with a live control from the same toolchain. B's solver and postprocessor can use about 17 GiB for a single transient.
 
 ## Reading coverage
