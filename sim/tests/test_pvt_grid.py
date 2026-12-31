@@ -71,6 +71,59 @@ def test_retry_options_checked_in_deck_and_wave_scoring(tmp_path, fake_pdk):
     assert deck.index("reltol=1e-4") < deck.index("reltol=3e-4")
 
 
+def test_successive_merges_keep_all_attempts_and_traces(tmp_path, monkeypatch):
+    name = "sf_p27_v300_i0"
+    base, middle, final = (tmp_path / p for p in ("base", "middle", "final"))
+    base.mkdir()
+    original = {"case": {"id": name, "max_step_ns": 0.5}, "failed": "timestep",
+                "aborted_at_s": 203.204e-6,
+                "first_attempt": {"failed": "timestep", "max_step_ns": 1.0,
+                                  "aborted_at_s": 203.204e-6}}
+    with gzip.open(base / "cases.json.gz", "wt") as handle:
+        json.dump({name: original}, handle)
+
+    def job(batch, label, options, **outcome):
+        folder = tmp_path / batch / label
+        folder.mkdir(parents=True)
+        trace = f"{name}.currents.csv.gz"
+        (folder / trace).write_bytes(label.encode())
+        (folder / f"{name}.json").write_text(json.dumps({
+            "case": {"id": name, "max_step_ns": 1.0, "solver_options": options},
+            "trace": {"file": trace}, **outcome}))
+
+    job("first", "trap", ["method=trap"], failed="timestep", aborted_at_s=182.704e-6)
+    job("first", "control", ["reltol=3e-4"])
+    grid_report.merge(middle, base, "method=trap", tmp_path / "first")
+    options = ["reltol=3e-4", "method=trap"]
+    job("second", "success", options)
+    job("second", "reverse", options[::-1])
+    monkeypatch.setattr(sys, "argv", ["grid_report.py", "merge", str(final), str(middle),
+                                      "--option", options[0], "--option", options[1],
+                                      str(tmp_path / "second")])
+    grid_report.main()
+
+    result = grid_report.load(final)[name]
+    assert result["case"]["solver_options"] == options
+    assert "failed" not in result
+    trap = result["previous_attempt"]
+    assert trap["solver_options"] == ["method=trap"]
+    assert trap["aborted_at_s"] == 182.704e-6
+    previous = trap["previous_attempt"]
+    assert previous["max_step_ns"] == 0.5
+    assert previous["aborted_at_s"] == 203.204e-6
+    assert previous["first_attempt"] == original["first_attempt"]
+
+    def contents(run):
+        return (final / "currents" / run["trace"]["file"]).read_bytes()
+
+    assert contents(result) == b"success"
+    assert contents(trap) == b"trap"
+    with gzip.open(final / "retries.json.gz", "rt") as handle:
+        retries = json.load(handle)
+    assert [contents(run) for run in retries] == [b"control", b"trap", b"reverse", b"success"]
+    assert grid_report.load(middle)[name]["failed"] == "timestep"
+
+
 def test_merge_preserves_all_trace_sources_and_refuses_overwrite(tmp_path):
     bad, good = "tt_p27_v300_i250", "ss_p27_v300_i250"
     base, run, out = (tmp_path / p for p in ("base", "jobs", "merged"))

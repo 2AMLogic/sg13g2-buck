@@ -23,6 +23,43 @@ def test_resistance_uses_width_delta_and_temperature():
         cold * (1 + 0.0038 * (125 - budget.T_REF_C)))
 
 
+def test_trunk_ties_fit_and_add_two_series_resistances_to_tm1():
+    for n, available in zip(budget.TRUNK_TIE_GRID, (budget.TRUNK_LINE_UM, budget.TRUNK_LENGTH_UM / 2)):
+        assert n * 0.90 + (n - 1) * 1.06 + 2 * 0.50 <= available
+    cuts = budget.TRUNK_LINES * 4 * 5
+    assert budget.TRUNK_TIE_CUTS == cuts
+    for temp, typical, cut_ohm in [(125, False, 2.2), (27, True, 1.1)]:
+        tm1, tm2 = (budget.line_ohm(layer, 150, 30, 4, temp, typical) for layer in ("TM1", "TM2"))
+        branch = tm1 + 2 * cut_ohm / cuts
+        assert budget.trunk_ohm(temp, typical) == pytest.approx(1 / (1 / branch + 1 / tm2))
+    assert budget.trunk_ohm(125) == pytest.approx(0.0197235, abs=1e-7)
+
+
+def test_trunk_em_uses_tied_branch_current_at_105_c():
+    current = 0.682
+    em = budget.trunk_em(current)
+    tm1 = budget.line_ohm("TM1", 150, 30, 4, 105) + 2 * 2.2 / 80
+    tm2 = budget.line_ohm("TM2", 150, 30, 4, 105)
+    branch_a = current * tm2 / (tm1 + tm2)
+    assert em["TM1"]["current_a"] == pytest.approx(branch_a)
+    assert em["TM2"]["current_a"] == pytest.approx(current - branch_a)
+    assert em["TM2"]["margin"] == pytest.approx(120 * 0.016 / (current - branch_a))
+    assert em["TopVia2"]["current_a"] == pytest.approx(branch_a)
+    assert em["TopVia2"]["load_a"] == pytest.approx(branch_a / 40)
+    assert em["TopVia2"]["margin"] == pytest.approx(0.010 * 40 / branch_a)
+    assert em["TopVia2"]["needed"] == 15
+
+
+@pytest.mark.parametrize("existing", ["budget.json", "tables.md"])
+def test_budget_preserves_existing_evidence(tmp_path, existing):
+    path = tmp_path / existing
+    path.write_bytes(b"original")
+    with pytest.raises(FileExistsError):
+        budget.write_budget(tmp_path, budget.build())
+    assert list(tmp_path.iterdir()) == [path]
+    assert path.read_bytes() == b"original"
+
+
 def test_terminal_estimate_charges_the_sampled_remainder():
     w = {"time_s": [0.0, 1.0], "i_l": [0.3, 0.3], "i_hs_ch": [0.2, 0.2], "i_ls_ch": [0.0, 0.0]}
     assert budget.remainder(w) == pytest.approx([0.1, 0.1])
@@ -102,6 +139,9 @@ def test_supply_trunk_losses_use_package_rms_and_switch_segments_use_channel_rms
 
 def test_sampled_terminal_peaks_only_support_effective_drop_estimates():
     report = budget.build()
+    vin = report["segments"]["VIN trunk"]
+    assert vin["drop_v_125"]["peak"] == pytest.approx(vin["current"]["peak"]["a"] * budget.trunk_ohm(125))
+    assert report["allocation"]["max_trunk_um"] == 0
     assert report["current_basis"]["whole_run_switch_terminal_peak_a"] == {"hs": None, "ls": None}
     for switch, array in report["arrays"].items():
         estimate = array["current"]["peak"]["a"]

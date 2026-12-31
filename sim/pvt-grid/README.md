@@ -34,7 +34,13 @@ python3 sim/pvt-grid/grid_report.py tables RESULTS
 
 A failed start is retried once with `--max-step-ns 0.5` appended to the shard arguments; the first outcome stays in the packed result. Timestep convergence uses the same switch at 0.5 and 0.25 ns, compared with `grid_report.py convergence`.
 
-A tuple that still does not converge can be retried with extra solver options, `--option reltol=3e-4` appended to the shard arguments. They are recorded in the case and must also be run on a completed tuple to show their effect. `grid_report.py merge NEW BASE reltol=3e-4 RUNDIR` requires a fresh destination. It copies the selected traces into `NEW/currents/`, including those inherited from the base. Each `trace.file` in either merged archive resolves relative to that directory. Additional retry and control traces have separate names under `currents/retries/`.
+A tuple that still does not converge can be retried with extra solver options, such as `--option reltol=3e-4` appended to the shard arguments. They are recorded in the case and must also be run on a completed tuple to show their effect. Pass the same options in the same order to the merge command.
+
+```sh
+python3 sim/pvt-grid/grid_report.py merge NEW BASE --option reltol=3e-4 --option method=trap RUNDIR
+```
+
+The positional form `merge NEW BASE reltol=3e-4 RUNDIR` still works. Each merge requires a fresh destination. Use a previous merge as `BASE` to retry its remaining failures. Each replacement keeps the preceding result under `previous_attempt`, including its own history. The new `retries.json.gz` retains the earlier batches and appends all runs from `RUNDIR`, including controls. Every `trace.file` in either archive resolves relative to `NEW/currents/`. Additional traces with shared filenames have separate paths under `currents/retries/`.
 
 `python3 sim/pvt-grid/grid.py list` prints the 135 ids.
 

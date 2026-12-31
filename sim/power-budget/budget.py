@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Preliminary power-path resistance and EM budget (issue #3 milestone D).
 
-    budget.py OUTDIR     # budget.json and tables.md from the merged grid results
+    budget.py OUTDIR     # new budget.json and tables.md from the loaded grid tuples
 
 Currents come from the 45 rated-load (250 mA) tuples of the full-filter grid.
 Metal, via and contact data are from the IHP SG13G2 process specification
@@ -18,6 +18,7 @@ import hashlib
 import json
 import math
 import sys
+from contextlib import ExitStack
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -54,6 +55,8 @@ NARROW_M2_A = 0.6e-3     # M2-M5, drawn width 0.20-0.30 um
 TRUNK_LENGTH_UM = 150.0  # each of VIN, SW(HS), SW(LS), PGND: array edge to pad
 TRUNK_LINES = 4          # parallel lines, each no wider than the 30 um slit limit
 TRUNK_LINE_UM = 30.0     # TM2 with an identical TM1 line strapped under it
+TRUNK_TIE_GRID = (4, 5)  # TopVia2 columns x rows per line at EACH end
+TRUNK_TIE_CUTS = TRUNK_LINES * math.prod(TRUNK_TIE_GRID)
 STRIPES = 4              # TM2 stripes per switch terminal over the array
 STRIPE_UM = 17.0          # 5 um apart (TM2.bR), so eight fit the 176 um HS row
 STRAP_UM = 3.3           # one TM1 strap per terminal per finger row
@@ -158,10 +161,18 @@ def cuts_ohm(kind: str, count: int, typical: bool = False) -> float:
     return CUT[kind][0 if typical else 1] / count
 
 
+def trunk_parts(temp_c, typical=False, length=TRUNK_LENGTH_UM) -> dict:
+    """Both endpoints are on TM2. The TM1 branch crosses one tie at each end."""
+    tm1 = line_ohm("TM1", length, TRUNK_LINE_UM, TRUNK_LINES, temp_c, typical)
+    tm2 = line_ohm("TM2", length, TRUNK_LINE_UM, TRUNK_LINES, temp_c, typical)
+    tie = cuts_ohm("TopVia2", TRUNK_TIE_CUTS, typical)
+    branch = tm1 + 2 * tie
+    return {"TM1 line": tm1, "TopVia2 per end": tie, "TM1 path": branch,
+            "TM2 path": tm2, "total": branch * tm2 / (branch + tm2)}
+
+
 def trunk_ohm(temp_c, typical=False, length=TRUNK_LENGTH_UM) -> float:
-    g = sum(1 / line_ohm(m, length, TRUNK_LINE_UM, TRUNK_LINES, temp_c, typical)
-            for m in ("TM1", "TM2"))
-    return 1 / g
+    return trunk_parts(temp_c, typical, length)["total"]
 
 
 def strip_conductance(temp_c: float, typical: bool = False) -> dict:
@@ -211,12 +222,21 @@ def required_width_um(current_a: float, layer: str) -> float:
 
 
 def trunk_em(current_a: float) -> dict:
-    """Density of each layer of a trunk, the current split by conductance at 105 C."""
-    ohm = {m: line_ohm(m, 1.0, TRUNK_LINE_UM, TRUNK_LINES, EM_TEMP_C) for m in ("TM1", "TM2")}
-    total = 1 / sum(1 / v for v in ohm.values())
-    return {m: {"a_per_um": current_a * total / ohm[m] / (TRUNK_LINES * TRUNK_LINE_UM),
-                "margin": METAL[m][5] * TRUNK_LINES * TRUNK_LINE_UM
-                / (current_a * total / ohm[m])} for m in ohm}
+    """The same TM1 current passes through each end tie, with half the cuts
+    sharing it in the EM screen."""
+    parts = trunk_parts(EM_TEMP_C)
+    width = TRUNK_LINES * TRUNK_LINE_UM
+    em = {}
+    for layer in ("TM1", "TM2"):
+        current = current_a * parts["total"] / parts[layer + " path"]
+        em[layer] = {"current_a": current, "a_per_um": current / width,
+                     "margin": line_limit_a(layer, width) / current}
+    tie_a = em["TM1"]["current_a"]
+    per_cut = tie_a / (TRUNK_TIE_CUTS / CROWDING)
+    limit = CUT["TopVia2"][2]
+    em["TopVia2"] = {"current_a": tie_a, "load_a": per_cut, "limit_a": limit,
+                     "needed": math.ceil(tie_a / limit), "margin": limit / per_cut}
+    return em
 
 
 def line_limit_a(layer: str, width: float) -> float:
@@ -291,7 +311,6 @@ def build() -> dict:
             "tm2_width_um": {k: required_width_um(v["a"], "TM2") for k, v in w.items()},
             "tm1_width_um": {k: required_width_um(v["a"], "TM1") for k, v in w.items()},
             "em": {k: trunk_em(v["a"]) for k, v in w.items()},
-            "topvia2_min_cuts": {k: math.ceil(v["a"] / CUT["TopVia2"][2]) for k, v in w.items()},
             "ohm": {f"{t:g}": trunk_ohm(t) for t in TEMPS_C},
             "ohm_typ_27": trunk_ohm(27, True),
             "drop_v_125": {k: v["a"] * trunk_ohm(125) for k, v in w.items()},
@@ -315,12 +334,24 @@ def build() -> dict:
         device = 0.4 * sw["hs"]["ron_ohm"] + 0.6 * sw["ls"]["ron_ohm"]
         metal = 0.4 * path_ohm("hs", temp) + 0.6 * path_ohm("ls", temp)
         allocation.append({"case": name, "device": device, "metal": metal, "temp_c": temp})
-    # Longest trunk that still meets the allocation in the tightest case.
+    # Fixed end ties make trunk resistance nonlinear in length.
     def length_limit(row):
-        arrays_only = (0.4 * 2 * array_ohm("hs", row["temp_c"])
-                       + 0.6 * 2 * array_ohm("ls", row["temp_c"]))
-        per_um = 2 * trunk_ohm(row["temp_c"], length=1.0)
-        return (RON_ALLOCATION_OHM - row["device"] - arrays_only) / per_um
+        temp = row["temp_c"]
+        arrays_only = 0.4 * 2 * array_ohm("hs", temp) + 0.6 * 2 * array_ohm("ls", temp)
+        allowed = (RON_ALLOCATION_OHM - row["device"] - arrays_only) / 2
+        if allowed <= 0:
+            return 0.0
+        # The TM2 line alone sets the lower bound, and ideal parallel lines the upper.
+        unit = trunk_parts(temp, length=1.0)
+        low = allowed / unit["TM2 path"]
+        high = low + allowed / unit["TM1 line"]
+        while high - low > 0.001:
+            mid = (low + high) / 2
+            if trunk_ohm(temp, length=mid) <= allowed:
+                low = mid
+            else:
+                high = mid
+        return low
 
     tight = max(allocation, key=lambda r: r["device"] + r["metal"])
     added = {}
@@ -350,6 +381,14 @@ def build() -> dict:
             "array_drop": "Effective I times loss-equivalent resistance. Maximum finger drop pending.",
             "loss": "Package RMS in VIN/PGND trunks and channel RMS in each SW trunk and array.",
         },
+        "trunk": {
+            "length_um": TRUNK_LENGTH_UM, "lines_per_layer": TRUNK_LINES,
+            "line_width_um": TRUNK_LINE_UM, "topvia2_grid_per_line_per_end": TRUNK_TIE_GRID,
+            "topvia2_cuts_per_end": TRUNK_TIE_CUTS,
+            "em_active_cuts_per_end": TRUNK_TIE_CUTS / CROWDING,
+            "parts_ohm": {f"{t:g}": trunk_parts(t) for t in (*TEMPS_C, EM_TEMP_C)},
+            "parts_ohm_typ_27": trunk_parts(27, True),
+        },
         "segments": segments, "arrays": arrays,
         "path_ohm": {s: {**{f"{t:g}": path_ohm(s, t) for t in TEMPS_C},
                          "typ_27": path_ohm(s, 27, True)} for s in SWITCH},
@@ -371,6 +410,7 @@ def table(head, rows) -> list[str]:
 
 def tables(b: dict) -> str:
     seg = b["segments"]
+    trunk = b["trunk"]
     out = ["# Power-path budget tables (generated by `budget.py`)", "",
            "## Currents used for sizing, largest over 45 rated-load tuples (A)", "",
            "Package and inductor peaks span the whole run. HS and LS use whole-run channel peaks "
@@ -381,18 +421,22 @@ def tables(b: dict) -> str:
     out += table(["segment", "average", "RMS", "peak used for sizing"], [
         (n, *(f"{v['current'][k]['a']:.4f} (`{v['current'][k]['case']}`, {v['current'][k]['from']})"
               for k in ("avg", "rms", "peak"))) for n, v in currents.items()])
+    tm1_share = trunk["parts_ohm"]["105"]["total"] / trunk["parts_ohm"]["105"]["TM1 path"]
     out += ["## Trunk EM screen at 105 °C", "",
-            f"Provided per trunk: {TRUNK_LINES} x {TRUNK_LINE_UM:g} um in TM2 and the same in TM1. "
-            "Required widths assume that one layer carries everything (average / RMS / peak held "
-            "as DC). Margin is limit over load with the current split between the layers.", ""]
+            f"Each trunk has {TRUNK_LINES} x {TRUNK_LINE_UM:g} um in TM2 and the same in TM1. "
+            f"TM1 carries {tm1_share:.1%} of the current through {TRUNK_TIE_CUTS} TopVia2 cuts "
+            f"at each end. The screen uses {trunk['em_active_cuts_per_end']:g} active cuts per end. "
+            "Required widths assume one layer carries everything. Margins use the split current "
+            "with average / RMS / sizing peak held as DC.", ""]
     out += table(["segment", "TM2 width needed (um)", "TM1 width needed (um)",
                   "TM2 margin (avg / RMS / peak)", "TM1 margin (avg / RMS / peak)",
-                  "TopVia2 cuts needed if the trunk changes layer"], [
+                  "TopVia2 active cuts needed per end", "TopVia2 margin (avg / RMS / peak)"], [
         (n, *(" / ".join(f"{v[w][k]:.1f}" for k in ("avg", "rms", "peak"))
               for w in ("tm2_width_um", "tm1_width_um")),
          *(" / ".join(f"{v['em'][k][m]['margin']:.1f}" for k in ("avg", "rms", "peak"))
            for m in ("TM2", "TM1")),
-         " / ".join(str(v["topvia2_min_cuts"][k]) for k in ("avg", "rms", "peak")))
+         " / ".join(str(v["em"][k]["TopVia2"]["needed"]) for k in ("avg", "rms", "peak")),
+         " / ".join(f"{v['em'][k]['TopVia2']['margin']:.2f}" for k in ("avg", "rms", "peak")))
         for n, v in seg.items()])
     out += ["## Array EM screen at 105 °C with the estimated terminal peak held as DC", "",
             f"Cut margins use 1/{CROWDING:g} of the cuts (crowding allowance). "
@@ -410,8 +454,11 @@ def tables(b: dict) -> str:
                 f"on the {limiting['item']}.", ""]
     out += ["## Resistance, maximum sheet and cut values (mOhm)", "",
             "Cut resistances have no published temperature coefficient and are held constant.", ""]
-    rows = [(f"one trunk ({TRUNK_LENGTH_UM:g} um)",
-             *(f"{seg['VIN trunk']['ohm'][t] * 1e3:.2f}" for t in ("-40", "27", "125")))]
+    parts = trunk["parts_ohm"]
+    rows = [(f"Trunk {item}", *(f"{parts[t][item] * 1e3:.2f}" for t in ("-40", "27", "125")))
+            for item in ("TM1 line", "TopVia2 per end", "TM1 path", "TM2 path")]
+    rows.append((f"**One trunk ({TRUNK_LENGTH_UM:g} um)**",
+                 *(f"**{parts[t]['total'] * 1e3:.2f}**" for t in ("-40", "27", "125"))))
     for s, a in b["arrays"].items():
         parts = a["parts_ohm_per_terminal"]
         rows += [(f"{s.upper()} {k}, one terminal",
@@ -461,12 +508,21 @@ def tables(b: dict) -> str:
     return "\n".join(out)
 
 
-def main() -> int:
-    outdir = Path(sys.argv[1])
+def write_budget(outdir: Path, result: dict) -> None:
+    """Create both files exclusively. Roll back only files created by this run."""
     outdir.mkdir(parents=True, exist_ok=True)
-    result = build()
-    (outdir / "budget.json").write_text(json.dumps(result, indent=1) + "\n")
-    (outdir / "tables.md").write_text(tables(result))
+    with ExitStack() as rollback:
+        for filename, content in (("budget.json", json.dumps(result, indent=1) + "\n"),
+                                  ("tables.md", tables(result))):
+            path = outdir / filename
+            with path.open("x") as handle:
+                rollback.callback(path.unlink)
+                handle.write(content)
+        rollback.pop_all()
+
+
+def main() -> int:
+    write_budget(Path(sys.argv[1]), build())
     return 0
 
 
