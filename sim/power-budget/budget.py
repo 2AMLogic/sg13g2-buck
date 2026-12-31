@@ -217,7 +217,7 @@ def array_em(switch: str, current_a: float) -> list[dict]:
               current_a / strips / VIAS_PER_STRIP),
              ("TM1 strap", METAL["TM1"][5] * STRAP_UM, current_a / (s["rows"] * STRIPES)),
              ("TM2 stripes", METAL["TM2"][5] * STRIPES * STRIPE_UM, current_a))
-    rows += [{"item": item, "provided": f"limit {limit * 1e3:.0f} mA", "needed": None,
+    rows += [{"item": item, "provided": f"limit {limit * 1e3:.4g} mA", "needed": None,
               "margin": limit / load} for item, limit, load in lines]
     return rows
 
