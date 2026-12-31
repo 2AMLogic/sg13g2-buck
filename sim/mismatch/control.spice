@@ -1,0 +1,10 @@
+* Four independent diode-connected devices at fixed |VGS| = |VDS|.
+* Each voltage source measures one device's DC current at 27 C.
+Vhn hn 0 1.5
+Xhn hn hn 0 0 sg13_hv_nmos w=2u l=0.6u ng=1 m=1 mm_ok=1
+Vhp hp 0 -1.5
+Xhp hp hp 0 0 sg13_hv_pmos w=4u l=0.5u ng=1 m=1 mm_ok=1
+Vln ln 0 0.9
+Xln ln ln 0 0 sg13_lv_nmos w=1u l=0.13u ng=1 m=1 mm_ok=1
+Vlp lp 0 -0.9
+Xlp lp lp 0 0 sg13_lv_pmos w=2u l=0.13u ng=1 m=1 mm_ok=1

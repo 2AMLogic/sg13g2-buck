@@ -38,7 +38,7 @@ import nominal_loss  # noqa: E402
 import screen  # noqa: E402
 from cases import BIAS_NOMINAL, CORNERS as PROCESS, LOADS, SELECTED, TEMPS, VINS  # noqa: E402
 from harness import commutation, gate_stress  # noqa: E402
-from harness.corners import CORNERS, PvtPoint  # noqa: E402
+from harness.corners import CORNERS, PvtPoint, mos_mismatch  # noqa: E402
 from harness.pdk import find_pdk  # noqa: E402
 from harness.runner import compose_deck  # noqa: E402
 
@@ -72,6 +72,16 @@ def make_case(name: str) -> dict:
             "soft_us": 120.0, "stop_s": STOP, "max_step_ns": 1.0, **BIAS_NOMINAL}
 
 
+def mismatch_case(name: str, seed: int) -> dict:
+    if type(seed) is not int or not 1 <= seed <= 200:
+        raise ValueError("mismatch seed must be an integer from 1 through 200")
+    case = make_case(name)
+    # B's final grid used a different reltol on exactly these two tuples.
+    if name in ("fs_m40_v300_i0", "sf_p27_v300_i0"):
+        case["solver_options"] = ["reltol=3e-4"]
+    return {**case, "tuple_id": name, "id": f"{name}-s{seed:03}", "seed": seed}
+
+
 def planned(case: dict, text: str):
     tb = screen.load_testbench(screen.NOMINAL)
     analyses = [f"tran 1n {STOP * 1e6:.4f}u 0 {case['max_step_ns']:g}n"]
@@ -96,7 +106,11 @@ def write_deck(case: dict, outdir: Path) -> Path:
     fragment = (outdir / f"{case['id']}.fragment").resolve()
     fragment.write_text(text)
     tb.netlist, tb.netlist_bytes, tb.frozen_netlist = fragment, None, None
-    point = PvtPoint(CORNERS[case["corner"]], case["temp_c"], case["vin"])
+    corner = CORNERS[case["corner"]]
+    if "seed" in case:
+        corner = mos_mismatch(corner)
+        tb.options = [*tb.options, f"seed={case['seed']}"]
+    point = PvtPoint(corner, case["temp_c"], case["vin"])
     deck = compose_deck(tb, pdk, point, num_threads=1, extra_control=plan.export_lines,
                         pre_control=plan.save_lines)
     deck = screen.once(deck, f'.include "{fragment}"', text)
@@ -229,14 +243,17 @@ def score_case(case: dict, wave: Path, outdir: Path, out: dict) -> None:
         for kind in ("hs_off_ls_on", "ls_off_hs_on"):
             chosen = [e for e in com["edges"] if e["kind"] == kind and "q_c" in e]
             q = max(chosen, key=lambda e: e["q_c"])
+            overlap = max(chosen, key=lambda e: e["overlap_s"])
             worst[kind] = {
                 "edges": len(chosen), "q_max_c": q["q_c"], "q_max_at_s": q["command_off_s"],
-                "overlap_max_s": max(e["overlap_s"] for e in chosen),
+                "overlap_max_s": overlap["overlap_s"], "overlap_max_at_s": overlap["command_off_s"],
                 "overlap_incl_vgd_max_s": max(e["overlap_incl_vgd_s"] for e in chosen),
                 "dead_min_s": min((e["dead_time_s"] for e in chosen
                                    if e["dead_time_s"] is not None), default=None),
                 "not_settled": sum(not e["gates_settled"] for e in chosen)}
         held["edges_whole_run"] = worst
+        if "seed" in case:
+            held["holdoff"] = com["holdoff"]
         return com
 
     report = plan.score(wave, case["temp_c"], analyze, "commutation")
@@ -263,9 +280,12 @@ def main() -> int:
     sub.add_parser("list")
     for name in ("run", "score"):
         p = sub.add_parser(name)
-        p.add_argument("id")
+        p.add_argument("id", choices=GRID, metavar="TUPLE")
         if name == "score":
             p.add_argument("wave", type=Path)
+        else:
+            p.add_argument("--mismatch-seed", type=int, metavar="1..200",
+                           help="run one milestone C sample in a fresh seed-specific directory")
         p.add_argument("outdir", type=Path)
         p.add_argument("--keep-wave", action="store_true")
         p.add_argument("--max-step-ns", type=float, default=1.0,
@@ -279,10 +299,19 @@ def main() -> int:
         return 0
 
     outdir = args.outdir.resolve()
-    outdir.mkdir(parents=True, exist_ok=True)
-    case = {**make_case(args.id), "max_step_ns": args.max_step_ns}
-    if args.option:
-        case["solver_options"] = args.option
+    seed = getattr(args, "mismatch_seed", None)
+    if seed is None:
+        case = {**make_case(args.id), "max_step_ns": args.max_step_ns}
+        if args.option:
+            case["solver_options"] = args.option
+        outdir.mkdir(parents=True, exist_ok=True)
+    else:
+        if not 1 <= seed <= 200 or args.option or args.max_step_ns != 1.0:
+            parser.error("use seeds 1..200 with the selected grid solver settings")
+        case = mismatch_case(args.id, seed)
+        outdir = outdir / case["id"]
+        outdir.mkdir(parents=True, exist_ok=False)
+    name = case["id"]
     pdk = find_pdk()
     deck = write_deck(case, outdir)
     out = {"case": case, "deck_sha256": hashlib.sha256(deck.read_bytes()).hexdigest(),
@@ -295,13 +324,16 @@ def main() -> int:
            "ngspice": subprocess.run(["ngspice", "--version"], capture_output=True,
                                      text=True).stdout.split("\n")[1].strip("* "),
            "instance": os.environ.get("EDA_INSTANCE_TYPE", platform.node())}
+    if seed is not None:
+        out["device_order"] = [d.name for d in gate_stress.devices(deck.read_text())]
+        out["sections"] = list(mos_mismatch(CORNERS[case["corner"]]).sections)
     began = clock.monotonic()
     wave = getattr(args, "wave", None)
     if args.command == "run":
-        work = outdir.parent / f"work-{args.id}"
+        work = outdir if seed is not None else outdir.parent / f"work-{name}"
         work.mkdir(parents=True, exist_ok=True)
         wave = work / "wave.raw"
-        log = outdir / f"{args.id}.log"
+        log = outdir / f"{name}.log"
         try:
             with log.open("wb") as handle:
                 code = subprocess.run(["ngspice", "-b", str(deck)], cwd=work, stdout=handle,
@@ -326,10 +358,10 @@ def main() -> int:
         out["failed"] = f"{type(exc).__name__}: {exc}"
     out["total_s"] = round(clock.monotonic() - began, 1)
     out["scorer_peak_rss_kb"] = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-    (outdir / f"{args.id}.json").write_text(json.dumps(out, indent=1) + "\n")
+    (outdir / f"{name}.json").write_text(json.dumps(out, indent=1) + "\n")
     if args.command == "run" and not args.keep_wave:
         wave.unlink(missing_ok=True)
-    print(args.id, out.get("failed", "ok"), out["total_s"], flush=True)
+    print(name, out.get("failed", "ok"), out["total_s"], flush=True)
     return 0
 
 
