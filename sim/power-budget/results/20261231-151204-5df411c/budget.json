@@ -1265,6 +1265,23 @@
    }
   }
  },
+ "current_basis": {
+  "whole_run_peak_vectors": [
+   "vin_package",
+   "pgnd_package",
+   "inductor",
+   "i_hs_ch",
+   "i_ls_ch"
+  ],
+  "switch_terminal_estimates": "Channel statistics with a net SW remainder sampled in two 1 us windows. Opposing terminal contributions can cancel.",
+  "whole_run_switch_terminal_peak_a": {
+   "hs": null,
+   "ls": null
+  },
+  "peak_em_and_drop": "pending full-run individual terminal currents",
+  "array_drop": "Effective I times loss-equivalent resistance. Maximum finger drop pending.",
+  "loss": "Package RMS in VIN/PGND trunks and channel RMS in each SW trunk and array."
+ },
  "segments": {
   "VIN trunk": {
    "current": {
@@ -1596,50 +1613,98 @@
    },
    "em": [
     {
-     "item": "contacts",
+     "item": "Cont",
      "provided": "30000 cuts",
+     "load_a": 3.804133333333333e-05,
+     "limit_a": 0.0003,
      "needed": 1903,
      "margin": 7.8861589148645335
     },
     {
-     "item": "Via1-4, each level",
+     "item": "Via1-4",
      "provided": "24000 cuts",
+     "load_a": 4.755166666666667e-05,
+     "limit_a": 0.0004,
      "needed": 1427,
      "margin": 8.411902842522169
     },
     {
      "item": "TopVia1",
-     "provided": "4000 cuts",
+     "provided": "3600 cuts",
+     "load_a": 0.0003170111111111111,
+     "limit_a": 0.0014,
      "needed": 408,
-     "margin": 4.906943324804598
+     "margin": 4.416248992324139
     },
     {
      "item": "TopVia2",
-     "provided": "480 cuts",
+     "provided": "384 cuts",
+     "load_a": 0.0029719791666666666,
+     "limit_a": 0.01,
      "needed": 58,
-     "margin": 4.2059514212610845
+     "margin": 3.3647611370088675
     },
     {
-     "item": "M1-M5 strip (5 layers)",
-     "provided": "limit 2.6 mA",
+     "item": "M1 strip",
+     "provided": "0.24 um",
+     "load_a": 5.110714801747135e-05,
+     "limit_a": 0.00036,
      "needed": null,
-     "margin": 5.46773684763941
+     "margin": 7.0440244459920045
     },
     {
-     "item": "M1 alone over one via pitch",
-     "provided": "limit 0.2 mA",
+     "item": "M2 strip",
+     "provided": "0.24 um",
+     "load_a": 6.960013496564344e-05,
+     "limit_a": 0.0006,
      "needed": null,
-     "margin": 8.411902842522169
+     "margin": 8.620672938294971
     },
     {
-     "item": "TM1 strap",
-     "provided": "limit 49.5 mA",
+     "item": "M3 strip",
+     "provided": "0.24 um",
+     "load_a": 6.960013496564344e-05,
+     "limit_a": 0.0006,
+     "needed": null,
+     "margin": 8.620672938294971
+    },
+    {
+     "item": "M4 strip",
+     "provided": "0.24 um",
+     "load_a": 6.960013496564344e-05,
+     "limit_a": 0.0006,
+     "needed": null,
+     "margin": 8.620672938294971
+    },
+    {
+     "item": "M5 strip",
+     "provided": "0.62 um",
+     "load_a": 0.000215609113752265,
+     "limit_a": 0.00124,
+     "needed": null,
+     "margin": 5.751148355559592
+    },
+    {
+     "item": "M1 local pickup per via pitch",
+     "provided": "0.24 um",
+     "load_a": 2.3775833333333334e-05,
+     "limit_a": 0.00036,
+     "needed": null,
+     "margin": 15.141425116539905
+    },
+    {
+     "item": "TM1 strap segment",
+     "provided": "3.3 um",
+     "load_a": 0.011887916666666666,
+     "limit_a": 0.049499999999999995,
      "needed": null,
      "margin": 4.163891907048473
     },
     {
-     "item": "TM2 stripes",
-     "provided": "limit 1088 mA",
+     "item": "TM2 stripe",
+     "provided": "17 um",
+     "load_a": 0.142655,
+     "limit_a": 0.272,
      "needed": null,
      "margin": 1.9066979776383584
     }
@@ -1648,40 +1713,40 @@
     "-40": {
      "contacts": 0.0007333333333333333,
      "Via1-4": 0.0033333333333333335,
-     "M1-M5 strips": 0.00032001661218277643,
-     "TopVia1": 0.001,
+     "M1-M5 strips": 0.00017461940318254206,
+     "TopVia1": 0.0011111111111111111,
      "TM1 straps": 0.0016098454166666668,
-     "TopVia2": 0.004583333333333333,
+     "TopVia2": 0.005729166666666667,
      "TM2 stripes": 0.007141789615846338
     },
     "27": {
      "contacts": 0.0007333333333333333,
      "Via1-4": 0.0033333333333333335,
-     "M1-M5 strips": 0.00041743384452581054,
-     "TopVia1": 0.001,
+     "M1-M5 strips": 0.00022786363162245502,
+     "TopVia1": 0.0011111111111111111,
      "TM1 straps": 0.0021400759722222224,
-     "TopVia2": 0.004583333333333333,
+     "TopVia2": 0.005729166666666667,
      "TM2 stripes": 0.009579286614645858
     },
     "125": {
      "contacts": 0.0007333333333333333,
      "Via1-4": 0.0033333333333333335,
-     "M1-M5 strips": 0.0005599163179325701,
-     "TopVia1": 0.001,
+     "M1-M5 strips": 0.0003057398393506885,
+     "TopVia1": 0.0011111111111111111,
      "TM1 straps": 0.0029156370833333337,
-     "TopVia2": 0.004583333333333333,
+     "TopVia2": 0.005729166666666667,
      "TM2 stripes": 0.013144580732292918
     }
    },
    "ohm_both_terminals": {
-    "-40": 0.037443303289391563,
-    "27": 0.04357359286278778,
-    "125": 0.05254026826711765
+    "-40": 0.039666397760279984,
+    "27": 0.04570834132586996,
+    "125": 0.05454580419884277
    },
-   "drop_v_125": {
-    "avg": 0.006635057777066881,
-    "rms": 0.009612897446186389,
-    "peak": 0.029980527878582672
+   "effective_drop_v_125": {
+    "avg": 0.006888327263878922,
+    "rms": 0.009979835261164796,
+    "peak": 0.031124926791943664
    }
   },
   "ls": {
@@ -1704,50 +1769,98 @@
    },
    "em": [
     {
-     "item": "contacts",
+     "item": "Cont",
      "provided": "15000 cuts",
+     "load_a": 5.768000000001437e-05,
+     "limit_a": 0.0003,
      "needed": 1443,
-     "margin": 5.201109570040313
+     "margin": 5.2011095700403125
     },
     {
-     "item": "Via1-4, each level",
+     "item": "Via1-4",
      "provided": "12000 cuts",
+     "load_a": 7.210000000001796e-05,
+     "limit_a": 0.0004,
      "needed": 1082,
-     "margin": 5.547850208043
-    },
-    {
-     "item": "TopVia1",
-     "provided": "2000 cuts",
-     "needed": 310,
-     "margin": 3.23624595469175
-    },
-    {
-     "item": "TopVia2",
-     "provided": "240 cuts",
-     "needed": 44,
-     "margin": 2.7739251040215
-    },
-    {
-     "item": "M1-M5 strip (5 layers)",
-     "provided": "limit 2.6 mA",
-     "needed": null,
-     "margin": 3.60610263522795
-    },
-    {
-     "item": "M1 alone over one via pitch",
-     "provided": "limit 0.2 mA",
-     "needed": null,
      "margin": 5.547850208043001
     },
     {
-     "item": "TM1 strap",
-     "provided": "limit 49.5 mA",
+     "item": "TopVia1",
+     "provided": "1800 cuts",
+     "load_a": 0.0004806666666667864,
+     "limit_a": 0.0014,
+     "needed": 310,
+     "margin": 2.9126213592225754
+    },
+    {
+     "item": "TopVia2",
+     "provided": "192 cuts",
+     "load_a": 0.004506250000001123,
+     "limit_a": 0.01,
+     "needed": 44,
+     "margin": 2.2191400832172
+    },
+    {
+     "item": "M1 strip",
+     "provided": "0.24 um",
+     "load_a": 7.749098255358597e-05,
+     "limit_a": 0.00036,
+     "needed": null,
+     "margin": 4.645701836998332
+    },
+    {
+     "item": "M2 strip",
+     "provided": "0.24 um",
+     "load_a": 0.00010553089056165171,
+     "limit_a": 0.0006,
+     "needed": null,
+     "margin": 5.685539056921695
+    },
+    {
+     "item": "M3 strip",
+     "provided": "0.24 um",
+     "load_a": 0.00010553089056165171,
+     "limit_a": 0.0006,
+     "needed": null,
+     "margin": 5.685539056921695
+    },
+    {
+     "item": "M4 strip",
+     "provided": "0.24 um",
+     "load_a": 0.00010553089056165171,
+     "limit_a": 0.0006,
+     "needed": null,
+     "margin": 5.685539056921695
+    },
+    {
+     "item": "M5 strip",
+     "provided": "0.62 um",
+     "load_a": 0.00032691634576163846,
+     "limit_a": 0.00124,
+     "needed": null,
+     "margin": 3.7930192725943104
+    },
+    {
+     "item": "M1 local pickup per via pitch",
+     "provided": "0.24 um",
+     "load_a": 3.605000000000898e-05,
+     "limit_a": 0.00036,
+     "needed": null,
+     "margin": 9.986130374477401
+    },
+    {
+     "item": "TM1 strap segment",
+     "provided": "3.3 um",
+     "load_a": 0.018025000000004492,
+     "limit_a": 0.049499999999999995,
      "needed": null,
      "margin": 2.746185852981285
     },
     {
-     "item": "TM2 stripes",
-     "provided": "limit 1088 mA",
+     "item": "TM2 stripe",
+     "provided": "17 um",
+     "load_a": 0.10815000000002695,
+     "limit_a": 0.272,
      "needed": null,
      "margin": 2.5150254276461603
     }
@@ -1756,55 +1869,55 @@
     "-40": {
      "contacts": 0.0014666666666666667,
      "Via1-4": 0.006666666666666667,
-     "M1-M5 strips": 0.0006400332243655529,
-     "TopVia1": 0.002,
+     "M1-M5 strips": 0.0003492388063650841,
+     "TopVia1": 0.0022222222222222222,
      "TM1 straps": 0.0032196908333333336,
-     "TopVia2": 0.009166666666666667,
+     "TopVia2": 0.011458333333333334,
      "TM2 stripes": 0.003570894807923169
     },
     "27": {
      "contacts": 0.0014666666666666667,
      "Via1-4": 0.006666666666666667,
-     "M1-M5 strips": 0.0008348676890516211,
-     "TopVia1": 0.002,
+     "M1-M5 strips": 0.00045572726324491004,
+     "TopVia1": 0.0022222222222222222,
      "TM1 straps": 0.004280151944444445,
-     "TopVia2": 0.009166666666666667,
+     "TopVia2": 0.011458333333333334,
      "TM2 stripes": 0.004789643307322929
     },
     "125": {
      "contacts": 0.0014666666666666667,
      "Via1-4": 0.006666666666666667,
-     "M1-M5 strips": 0.0011198326358651401,
-     "TopVia1": 0.002,
+     "M1-M5 strips": 0.000611479678701377,
+     "TopVia1": 0.0022222222222222222,
      "TM1 straps": 0.0058312741666666675,
-     "TopVia2": 0.009166666666666667,
+     "TopVia2": 0.011458333333333334,
      "TM2 stripes": 0.006572290366146459
     }
    },
    "ohm_both_terminals": {
-    "-40": 0.053461237731244116,
-    "27": 0.05840932588163799,
-    "125": 0.06564679433735654
+    "-40": 0.057907426673020956,
+    "27": 0.06267882280780235,
+    "125": 0.06965786620080679
    },
-   "drop_v_125": {
-    "avg": 0.009619586964865905,
-    "rms": 0.012944714584184341,
-    "peak": 0.028398803230347516
+   "effective_drop_v_125": {
+    "avg": 0.01020735145515465,
+    "rms": 0.013735647042853833,
+    "peak": 0.030133992918476526
    }
   }
  },
  "path_ohm": {
   "hs": {
-   "-40": 0.053673019496321944,
-   "27": 0.06526335123461292,
-   "125": 0.08221553116762573,
-   "typ_27": 0.04532814382652541
+   "-40": 0.055896113967210365,
+   "27": 0.0673980996976951,
+   "125": 0.08422106709935086,
+   "typ_27": 0.04637432344469628
   },
   "ls": {
-   "-40": 0.0696909539381745,
-   "27": 0.08009908425346313,
-   "125": 0.09532205723786463,
-   "typ_27": 0.05196380907917418
+   "-40": 0.07413714287995134,
+   "27": 0.08436858117962749,
+   "125": 0.09933312910131487,
+   "typ_27": 0.05405616831551592
   }
  },
  "allocation": {
@@ -1812,10 +1925,10 @@
   "tightest": {
    "case": "ss_p125_v270_i250",
    "device": 0.3623103306625477,
-   "metal": 0.09007944680976906,
+   "metal": 0.09328830430052926,
    "temp_c": 125.0
   },
-  "total_ohm": 0.4523897774723168,
+  "total_ohm": 0.45559863496307695,
   "tuples": 90,
   "over": [
    "fs_p125_v270_i100",
@@ -1843,18 +1956,38 @@
    "tt_p125_v315_i100",
    "tt_p125_v315_i250"
   ],
-  "max_trunk_um": -114.81540019357212
+  "max_trunk_um": -131.03526066213053
  },
  "added_loss": {
   "i100": {
    "case": "ff_p125_v315_i100",
-   "added_w": 0.0009454625792248798,
-   "loss_with_metal_w": 0.009218752521912158
+   "segments_w": {
+    "VIN trunk": 6.59335123858027e-05,
+    "PGND trunk": 9.602550557737456e-05,
+    "SW trunk, HS side": 6.297127289114932e-05,
+    "HS array, both terminals": 0.00023149373488540976,
+    "SW trunk, LS side": 9.285582904920852e-05,
+    "LS array, both terminals": 0.00043592799413844525
+   },
+   "added_w": 0.00098520784892739,
+   "loss_with_metal_w": 0.009258497791614669,
+   "largest_total_case": "ss_p125_v315_i100",
+   "largest_total_w": 0.009846400100924154
   },
   "i250": {
    "case": "ff_p125_v315_i250",
-   "added_w": 0.005630248923969022,
-   "loss_with_metal_w": 0.04259110155037133
+   "segments_w": {
+    "VIN trunk": 0.0004083469793696945,
+    "PGND trunk": 0.0005458816794660381,
+    "SW trunk, HS side": 0.00039678570634086766,
+    "HS array, both terminals": 0.0014586556836602067,
+    "SW trunk, LS side": 0.0005341639949444966,
+    "LS array, both terminals": 0.002507726668766605
+   },
+   "added_w": 0.005851560712547908,
+   "loss_with_metal_w": 0.042812413338950216,
+   "largest_total_case": "ss_p125_v270_i250",
+   "largest_total_w": 0.0477698058683201
   }
  },
  "ls_drain_junction_peak_a": {

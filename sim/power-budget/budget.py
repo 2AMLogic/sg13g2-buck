@@ -27,9 +27,12 @@ DESIGN = HERE.parents[1] / "design" / "buck_stage.spice"
 # ---- process data -----------------------------------------------------------
 #: sheet resistance typ / max (ohm/sq), TC1 (1/K), worst and typical line width
 #: delta (um), EM limit (A/um of drawn width, 11 years at 105 C).
+M2_TO_M4 = (0.088, 0.103, 3500e-6, -0.056, -0.016, 2e-3)
 METAL = {
     "M1": (0.110, 0.135, 3400e-6, -0.064, -0.024, 1e-3),
-    "M2": (0.088, 0.103, 3500e-6, -0.056, -0.016, 2e-3),
+    "M2": M2_TO_M4,
+    "M3": M2_TO_M4,
+    "M4": M2_TO_M4,
     "M5": (0.088, 0.103, 3500e-6, -0.050, -0.020, 2e-3),
     "TM1": (0.018, 0.021, 3700e-6, -0.300, -0.100, 15e-3),
     "TM2": (0.011, 0.0145, 3800e-6, -0.340, -0.140, 16e-3),
@@ -44,7 +47,8 @@ CUT = {
 T_REF_C = 26.85          # 300 K, the reference of the temperature coefficients
 EM_TEMP_C = 105.0
 TEMPS_C = (-40.0, 27.0, 125.0)
-NARROW_M2_A = 0.6e-3     # EM limit of one M2-M5 line 0.20-0.30 um wide
+NARROW_M1_A = 0.36e-3    # M1, drawn width 0.16-0.36 um
+NARROW_M2_A = 0.6e-3     # M2-M5, drawn width 0.20-0.30 um
 
 # ---- assumed floorplan -------------------------------------------------------
 TRUNK_LENGTH_UM = 150.0  # each of VIN, SW(HS), SW(LS), PGND: array edge to pad
@@ -56,14 +60,15 @@ STRAP_UM = 3.3           # one TM1 strap per terminal per finger row
 STRAP_SEGMENT_UM = 44.0  # longest TM1 run from a finger to a TM2 stripe
 ROW_PITCH_UM = 11.0
 FINGER_UM = 10.0
-STRIP_LINE_UM = 0.20     # M1-M5 finger strip width
-CONTACTS_PER_STRIP = 25  # one column over 10 um (29 fit at the 0.34 um pitch)
-VIAS_PER_STRIP = 20      # per level, Via1 to Via4
+STRIP_WIDTH_UM = {"M1": 0.24, "M2": 0.24, "M3": 0.24, "M4": 0.24, "M5": 0.62}
+CONTACTS_PER_STRIP = 25  # one column on 0.40 um pitch along the 10 um strip
+VIAS_PER_STRIP = 20      # one column on 0.50 um pitch, Via1 to Via4
+TV1_PER_STRIP = 3        # one column across the 3.3 um TM1 strap
+TV2_PER_CROSSING = 8     # one row along the 17 um TM2 stripe width
 CROWDING = 2.0           # cut EM is checked with only 1/CROWDING of the cuts sharing
 SWITCH = {
-    # fingers, finger rows, TopVia1 and TopVia2 cuts per terminal
-    "hs": {"fingers": 2400, "rows": 12, "tv1": 4000, "tv2": 480},
-    "ls": {"fingers": 1200, "rows": 6, "tv1": 2000, "tv2": 240},
+    "hs": {"fingers": 2400, "rows": 12},
+    "ls": {"fingers": 1200, "rows": 6},
 }
 RON_ALLOCATION_OHM = 0.40   # 0.4 R_HS + 0.6 R_LS, specification initial budget
 
@@ -105,9 +110,9 @@ def remainder(w: dict) -> list[float]:
 def case_currents(result: dict, windows: dict) -> dict:
     """avg / rms / peak of every current the budget uses, for one tuple.
 
-    ``hs`` and ``ls`` are envelopes of each switch's terminal current: the
-    200-period channel figures plus the whole SW-node remainder (triangle
-    inequality), so the remainder is charged in full to both switches.
+    The switch estimates add the sampled net SW remainder to each channel.
+    Per-switch displacement and junction currents can cancel at SW. Only
+    the channel, package and inductor peaks span the whole run.
     """
     settled = result["settled"]["currents_a"]
     whole = result["settled"]["current_peaks_whole_run_a"]
@@ -159,21 +164,33 @@ def trunk_ohm(temp_c, typical=False, length=TRUNK_LENGTH_UM) -> float:
     return 1 / g
 
 
+def strip_conductance(temp_c: float, typical: bool = False) -> dict:
+    return {layer: 1 / line_ohm(layer, FINGER_UM, width, 1, temp_c, typical)
+            for layer, width in STRIP_WIDTH_UM.items()}
+
+
+def terminal_cuts(switch: str) -> dict:
+    s = SWITCH[switch]
+    strips = s["fingers"] // 2
+    return {"Cont": strips * CONTACTS_PER_STRIP, "Via1-4": strips * VIAS_PER_STRIP,
+            "TopVia1": strips * TV1_PER_STRIP, "TopVia2": s["rows"] * STRIPES * TV2_PER_CROSSING}
+
+
 def array_parts(switch: str, temp_c: float, typical: bool = False) -> dict:
     """Series resistance of ONE terminal (source or drain) of a switch array.
     Uniform collection along a line gives one third of its end-to-end value."""
     s = SWITCH[switch]
     strips = s["fingers"] // 2
-    strip_g = sum(1 / line_ohm(m, FINGER_UM, STRIP_LINE_UM, 1, temp_c, typical)
-                  for m in ("M1", "M2", "M2", "M2", "M5"))
+    cuts = terminal_cuts(switch)
+    strip_g = sum(strip_conductance(temp_c, typical).values())
     segments = s["rows"] * STRIPES
     return {
-        "contacts": cuts_ohm("Cont", strips * CONTACTS_PER_STRIP, typical),
-        "Via1-4": 4 * cuts_ohm("Via1-4", strips * VIAS_PER_STRIP, typical),
+        "contacts": cuts_ohm("Cont", cuts["Cont"], typical),
+        "Via1-4": 4 * cuts_ohm("Via1-4", cuts["Via1-4"], typical),
         "M1-M5 strips": 1 / (3 * strip_g * strips),
-        "TopVia1": cuts_ohm("TopVia1", s["tv1"], typical),
+        "TopVia1": cuts_ohm("TopVia1", cuts["TopVia1"], typical),
         "TM1 straps": line_ohm("TM1", STRAP_SEGMENT_UM, STRAP_UM, segments, temp_c, typical) / 3,
-        "TopVia2": cuts_ohm("TopVia2", s["tv2"], typical),
+        "TopVia2": cuts_ohm("TopVia2", cuts["TopVia2"], typical),
         "TM2 stripes": line_ohm("TM2", s["rows"] * ROW_PITCH_UM, STRIPE_UM, STRIPES,
                                 temp_c, typical) / 3,
     }
@@ -202,24 +219,55 @@ def trunk_em(current_a: float) -> dict:
                 / (current_a * total / ohm[m])} for m in ohm}
 
 
+def line_limit_a(layer: str, width: float) -> float:
+    if layer == "M1" and width <= 0.36:
+        return NARROW_M1_A
+    if layer in ("M2", "M3", "M4", "M5") and width <= 0.30:
+        return NARROW_M2_A
+    return METAL[layer][5] * width
+
+
 def array_em(switch: str, current_a: float) -> list[dict]:
     """Every series element of one switch terminal at ``current_a``."""
     s = SWITCH[switch]
     strips = s["fingers"] // 2
-    cuts = (("contacts", "Cont", strips * CONTACTS_PER_STRIP),
-            ("Via1-4, each level", "Via1-4", strips * VIAS_PER_STRIP),
-            ("TopVia1", "TopVia1", s["tv1"]), ("TopVia2", "TopVia2", s["tv2"]))
-    rows = [{"item": item, "provided": f"{n} cuts", "needed": math.ceil(current_a / CUT[kind][2]),
-             "margin": n / CROWDING * CUT[kind][2] / current_a} for item, kind, n in cuts]
-    # A strip feeding its strap from one side carries the whole strip current.
-    lines = (("M1-M5 strip (5 layers)", 0.2e-3 + 4 * NARROW_M2_A, current_a / strips),
-             ("M1 alone over one via pitch", METAL["M1"][5] * STRIP_LINE_UM,
-              current_a / strips / VIAS_PER_STRIP),
-             ("TM1 strap", METAL["TM1"][5] * STRAP_UM, current_a / (s["rows"] * STRIPES)),
-             ("TM2 stripes", METAL["TM2"][5] * STRIPES * STRIPE_UM, current_a))
-    rows += [{"item": item, "provided": f"limit {limit * 1e3:.4g} mA", "needed": None,
-              "margin": limit / load} for item, limit, load in lines]
+    rows = []
+    for kind, count in terminal_cuts(switch).items():
+        load = current_a / (count / CROWDING)
+        limit = CUT[kind][2]
+        rows.append({"item": kind, "provided": f"{count} cuts", "load_a": load, "limit_a": limit,
+                     "needed": math.ceil(current_a / limit), "margin": limit / load})
+
+    # The five stacked lines share current according to conductance at 105 C.
+    conductance = strip_conductance(EM_TEMP_C)
+    total_g = sum(conductance.values())
+    strip_a = current_a / strips
+    lines = [(layer + " strip", layer, STRIP_WIDTH_UM[layer], strip_a * g / total_g)
+             for layer, g in conductance.items()]
+    lines += [
+        ("M1 local pickup per via pitch", "M1", STRIP_WIDTH_UM["M1"], strip_a / VIAS_PER_STRIP),
+        ("TM1 strap segment", "TM1", STRAP_UM, current_a / (s["rows"] * STRIPES)),
+        ("TM2 stripe", "TM2", STRIPE_UM, current_a / STRIPES),
+    ]
+    for item, layer, width, load in lines:
+        limit = line_limit_a(layer, width)
+        rows.append({"item": item, "provided": f"{width:g} um", "load_a": load,
+                     "limit_a": limit, "needed": None, "margin": limit / load})
     return rows
+
+
+def segment_losses(settled: dict, temp_c: float) -> dict:
+    """Settled I_rms² R, with package RMS for the supply trunks and channel RMS
+    as a proxy on the switch side of each supply trunk."""
+    rms = settled["currents_a"]
+    trunk = trunk_ohm(temp_c)
+    losses = {"VIN trunk": rms["vin_package"]["rms"] ** 2 * trunk,
+              "PGND trunk": rms["pgnd_package"]["rms"] ** 2 * trunk}
+    for switch in SWITCH:
+        channel_sq = rms[f"i_{switch}_ch"]["rms"] ** 2
+        losses[f"SW trunk, {switch.upper()} side"] = channel_sq * trunk
+        losses[f"{switch.upper()} array, both terminals"] = channel_sq * 2 * array_ohm(switch, temp_c)
+    return losses
 
 
 # ---- report ----------------------------------------------------------------------
@@ -231,7 +279,7 @@ def build() -> dict:
         raise SystemExit(f"need 45 completed rated-load tuples, found {len(rated)}")
     hashes, per_case = {}, {}
     for name, result in rated.items():
-        path = GRID / "currents" / f"{name}.currents.csv.gz"
+        path = GRID / "currents" / result["trace"]["file"]
         hashes[name] = hashlib.sha256(path.read_bytes()).hexdigest()
         per_case[name] = case_currents(result, read_trace(path))
 
@@ -256,7 +304,7 @@ def build() -> dict:
             "em": array_em(switch, w["peak"]["a"]),
             "parts_ohm_per_terminal": {f"{t:g}": array_parts(switch, t) for t in TEMPS_C},
             "ohm_both_terminals": {f"{t:g}": 2 * array_ohm(switch, t) for t in TEMPS_C},
-            "drop_v_125": {k: v["a"] * 2 * array_ohm(switch, 125) for k, v in w.items()},
+            "effective_drop_v_125": {k: v["a"] * 2 * array_ohm(switch, 125) for k, v in w.items()},
         }
 
     allocation = []
@@ -275,23 +323,33 @@ def build() -> dict:
         return (RON_ALLOCATION_OHM - row["device"] - arrays_only) / per_um
 
     tight = max(allocation, key=lambda r: r["device"] + r["metal"])
-    # Added conduction loss at the tightest rated-load and 100 mA tuples.
     added = {}
     for load in ("i100", "i250"):
-        losses = []
+        losses = {}
         for name, result in cases.items():
             if name.endswith(load) and "settled" in result and "failed" not in result:
-                stat, temp = result["settled"]["currents_a"], result["case"]["temp_c"]
-                losses.append((sum(stat[f"i_{s}_ch"]["rms"] ** 2 * path_ohm(s, temp)
-                                   for s in SWITCH) + 0.0, name))
-        value, name = max(losses)
-        total = cases[name]["settled"]["power_w"]["loss"] + value
-        added[load] = {"case": name, "added_w": value, "loss_with_metal_w": total}
+                parts = segment_losses(result["settled"], result["case"]["temp_c"])
+                added_w = sum(parts.values())
+                losses[name] = {"segments_w": parts, "added_w": added_w,
+                                "loss_with_metal_w": result["settled"]["power_w"]["loss"] + added_w}
+        largest = max(losses, key=lambda n: losses[n]["added_w"])
+        largest_total = max(losses, key=lambda n: losses[n]["loss_with_metal_w"])
+        added[load] = {"case": largest, **losses[largest], "largest_total_case": largest_total,
+                       "largest_total_w": losses[largest_total]["loss_with_metal_w"]}
     diode = max((r["stress"]["xls"]["junctions"]["drain"]["peak_a"], n) for n, r in rated.items())
     return {
         "design_sha256": hashlib.sha256(DESIGN.read_bytes()).hexdigest(),
         "cases_sha256": hashlib.sha256((GRID / "cases.json.gz").read_bytes()).hexdigest(),
         "trace_sha256": hashes, "per_case_currents_a": per_case,
+        "current_basis": {
+            "whole_run_peak_vectors": ["vin_package", "pgnd_package", "inductor", "i_hs_ch", "i_ls_ch"],
+            "switch_terminal_estimates": "Channel statistics with a net SW remainder sampled in two "
+                                         "1 us windows. Opposing terminal contributions can cancel.",
+            "whole_run_switch_terminal_peak_a": {"hs": None, "ls": None},
+            "peak_em_and_drop": "pending full-run individual terminal currents",
+            "array_drop": "Effective I times loss-equivalent resistance. Maximum finger drop pending.",
+            "loss": "Package RMS in VIN/PGND trunks and channel RMS in each SW trunk and array.",
+        },
         "segments": segments, "arrays": arrays,
         "path_ohm": {s: {**{f"{t:g}": path_ohm(s, t) for t in TEMPS_C},
                          "typ_27": path_ohm(s, 27, True)} for s in SWITCH},
@@ -314,12 +372,16 @@ def table(head, rows) -> list[str]:
 def tables(b: dict) -> str:
     seg = b["segments"]
     out = ["# Power-path budget tables (generated by `budget.py`)", "",
-           "## Currents, worst over the 45 rated-load tuples (A)", ""]
+           "## Currents used for sizing, largest over 45 rated-load tuples (A)", "",
+           "Package and inductor peaks span the whole run. HS and LS use whole-run channel peaks "
+           "and a terminal correction sampled in two 1 µs windows. Opposing terminal currents "
+           "can cancel at SW. Full-run terminal peaks and the resulting peak EM margins and "
+           "drops remain pending for the arrays and adjoining trunks.", ""]
     currents = {**seg, **{f"{s.upper()} array, per terminal": a for s, a in b["arrays"].items()}}
-    out += table(["segment", "average", "RMS", "peak, whole run"], [
+    out += table(["segment", "average", "RMS", "peak used for sizing"], [
         (n, *(f"{v['current'][k]['a']:.4f} (`{v['current'][k]['case']}`, {v['current'][k]['from']})"
               for k in ("avg", "rms", "peak"))) for n, v in currents.items()])
-    out += ["## Trunks: EM width and margin", "",
+    out += ["## Trunk EM screen at 105 °C", "",
             f"Provided per trunk: {TRUNK_LINES} x {TRUNK_LINE_UM:g} um in TM2 and the same in TM1. "
             "Required widths assume that one layer carries everything (average / RMS / peak held "
             "as DC). Margin is limit over load with the current split between the layers.", ""]
@@ -332,13 +394,20 @@ def tables(b: dict) -> str:
            for m in ("TM2", "TM1")),
          " / ".join(str(v["topvia2_min_cuts"][k]) for k in ("avg", "rms", "peak")))
         for n, v in seg.items()])
-    out += ["## Switch arrays: EM at the whole-run peak held as DC", "",
+    out += ["## Array EM screen at 105 °C with the estimated terminal peak held as DC", "",
             f"Cut margins use 1/{CROWDING:g} of the cuts (crowding allowance). "
-            "Each element applies to the source and to the drain terminal.", ""]
+            "Loads and limits are per active cut or individual line. Via1–4 counts apply to each "
+            "level. M1 local pickup is the current injected over one via pitch under uniform loading. "
+            "Each element applies to one terminal.", ""]
     for s, a in b["arrays"].items():
         out += [f"**{s.upper()}**, {a['current']['peak']['a']:.4f} A", ""]
-        out += table(["element", "provided", "cuts needed", "margin"], [
-            (r["item"], r["provided"], r["needed"] or "-", f"{r['margin']:.1f}") for r in a["em"]])
+        out += table(["element", "provided", "active cuts needed", "load (mA)", "limit (mA)",
+                      "screen margin"], [
+            (r["item"], r["provided"], r["needed"] or "-", f"{r['load_a'] * 1e3:.3f}",
+             f"{r['limit_a'] * 1e3:g}", f"{r['margin']:.2f}") for r in a["em"]])
+        limiting = min((r for r in a["em"] if r["item"].endswith(" strip")), key=lambda r: r["margin"])
+        out += [f"Smallest lower-metal margin at this estimate is {limiting['margin']:.2f} "
+                f"on the {limiting['item']}.", ""]
     out += ["## Resistance, maximum sheet and cut values (mOhm)", "",
             "Cut resistances have no published temperature coefficient and are held constant.", ""]
     rows = [(f"one trunk ({TRUNK_LENGTH_UM:g} um)",
@@ -355,10 +424,15 @@ def tables(b: dict) -> str:
     out += ["Typical sheet, width delta and cut values at 27 C: "
             + ", ".join(f"{s.upper()} path {v['typ_27'] * 1e3:.1f} mOhm"
                         for s, v in b["path_ohm"].items()) + ".", "",
-            "## Voltage drop at 125 C (mV), average / RMS / peak", ""]
-    drops = {**seg, **{f"{s.upper()} array, both terminals": a for s, a in b["arrays"].items()}}
+            "## Estimated drops at 125 °C (mV), average / RMS / sizing peak", "",
+            "Array drops use loss-equivalent resistance (R/3 for each uniformly loaded line). "
+            "The furthest finger on a one-ended line sees I × R/2. Maximum finger voltage drop "
+            "and whole-run terminal drops remain pending.", ""]
+    drops = {n: v["drop_v_125"] for n, v in seg.items()}
+    drops.update({f"{s.upper()} array, effective across both terminals": a["effective_drop_v_125"]
+                  for s, a in b["arrays"].items()})
     out += table(["segment", "drop"], [
-        (n, " / ".join(f"{v['drop_v_125'][k] * 1e3:.2f}" for k in ("avg", "rms", "peak")))
+        (n, " / ".join(f"{v[k] * 1e3:.2f}" for k in ("avg", "rms", "peak")))
         for n, v in drops.items()])
     al = b["allocation"]
     t = al["tightest"]
@@ -373,10 +447,14 @@ def tables(b: dict) -> str:
             ""]
     if al["over"]:
         out += [", ".join(f"`{n}`" for n in al["over"]), ""]
-    out += ["## Added conduction loss (channel RMS squared times path resistance)", ""]
-    out += table(["load", "largest, at", "added (mW)", "grid loss plus metal (mW)"], [
+    out += ["## Estimated added conduction loss", "",
+            "VIN and PGND trunks use their measured package RMS. SW trunks and array terminals "
+            "use the corresponding channel RMS, which omits non-channel terminal currents.", ""]
+    out += table(["load", "largest added, at", "added (mW)", "largest grid + interconnect, at",
+                  "combined (mW)"], [
         (k[1:] + " mA", f"`{v['case']}`", f"{v['added_w'] * 1e3:.3f}",
-         f"{v['loss_with_metal_w'] * 1e3:.2f}") for k, v in b["added_loss"].items()])
+         f"`{v['largest_total_case']}`", f"{v['largest_total_w'] * 1e3:.2f}")
+        for k, v in b["added_loss"].items()])
     d = b["ls_drain_junction_peak_a"]
     out += [f"Largest LS drain-junction peak over the rated-load tuples: {d['a'] * 1e3:.1f} mA "
             f"(`{d['case']}`).", ""]
