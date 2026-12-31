@@ -1,6 +1,6 @@
 # Sizing screen (issue #3, part of milestone B)
 
-A cheap screen for choosing switch width and dead time, and for looking across PVT, load and bias tolerance. **It does not complete milestone B**: the specification's cases start from zero and run at least 100 settled periods, and only one TT point has done that with the selected setting.
+This periodic screen compared switch widths and dead times across PVT, load and bias tolerances. Its full-filter TT baseline used 5 ns HS-off, 2 ns LS-off and a 40 µs soft start. The subsequent twelve-point checkpoint selected 7 ns HS-off and 120 µs soft start for the deterministic grid. [Design selection](../startup-checkpoint/records/20261231-092633-1b703ab.md)
 
 ## Method
 

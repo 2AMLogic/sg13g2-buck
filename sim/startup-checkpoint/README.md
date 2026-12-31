@@ -32,7 +32,7 @@ python3 startup-checkpoint/checkpoint.py table "$run/results"
 
 To repeat all twelve, add `nom-both lo0-both ffm40hi0-both ss125lo250-both sf125hi250-both biasvin-both` to the deck list. For the step-size comparison use `ff125hi250-both-half ff125hi250-both-quarter` in a separate run directory. Omitting case IDs generates the original comparison campaign.
 
-On a workstation, use `klt sim "$run/decks/request.json" --backend local -o "$run/waves"` for a serial run with the same decks. Use disk-backed scratch for the waveforms. The batch request allows up to three workers and asks for 16,000 MB per worker, including headroom for the longer `nom-full` case. On the three TT line/load repeats, the sampled solver high-water marks ranged from 7.6 to 8.6 GiB of resident memory plus swap. The local run staggered the binary exports. The scorer processes one case at a time. The long baseline waveform alone is 2.3 GB and needs about 12 GB of RAM to score.
+On a workstation, use `klt sim "$run/decks/request.json" --backend local -o "$run/waves"` for a serial run with the same decks. Use disk-backed scratch for the waveforms. The batch request allows up to three workers and asks for 16,000 MB per worker, including headroom for the longer `nom-full` case. On the three TT line/load repeats, the sampled solver high-water marks ranged from 7.6 to 8.6 GiB of resident memory plus swap. The 0.25 ns repeat reached 9.5 GiB and wrote a 1.74 GiB waveform. The local run staggered the binary exports. The scorer processes one case at a time. The long baseline waveform alone is 2.3 GB and needs about 12 GB of RAM to score.
 
 ## Records
 
