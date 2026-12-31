@@ -1163,17 +1163,17 @@
   "pass": "convergence",
   "case": "ss_m40_v315_i250@0.25",
   "job": "rs-20261231T130623Z-83323b23-4f1c4ff4d0506898489fbd7b30b5a528-s00",
-  "state": null,
-  "elapsed_s": null,
-  "instance_type": null
+  "state": "done",
+  "elapsed_s": 2227,
+  "instance_type": "m6i.4xlarge"
  },
  {
   "pass": "convergence",
   "case": "ss_m40_v270_i250@0.5",
   "job": "rs-20261231T131842Z-83323b23-7d11e2b4d898c954da8f03ea7c7618b7-s00",
-  "state": null,
-  "elapsed_s": null,
-  "instance_type": null
+  "state": "done",
+  "elapsed_s": 2101,
+  "instance_type": "c6i.4xlarge"
  },
  {
   "pass": "grid 1 ns (pilot, commit deac5de)",
