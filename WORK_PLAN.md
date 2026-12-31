@@ -7,7 +7,7 @@ The body below is a snapshot of GitHub label state as of the last merged docs-ma
 <!-- Maintained automatically by the Guide triage agent. Manual edits are fine but may be overwritten. -->
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-30T17:11:50Z (snapshot; compare against live labels)_
+_Generated: 2026-12-31T17:17:03Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
@@ -24,7 +24,7 @@ _None._
 
 `loom:important`; taken before unlabelled work.
 
-- **#1**: Take the draft target spec through EE and market review
+- **#3**: Size the sg13_hv synchronous power stage, dead-time driver, and TopMetal2 RON/EM budget
 
 ## Ready
 
@@ -42,13 +42,13 @@ _None._
 
 Issues currently being built (`loom:building`).
 
-- **#1**: Take the draft target spec through EE and market review
+- **#3**: Size the sg13_hv synchronous power stage, dead-time driver, and TopMetal2 RON/EM budget
 
 ## PRs Awaiting Review
 
 PRs waiting on Judge (`loom:review-requested`).
 
-- **#6**: docs: define the buck input envelope and qualification targets
+_None._
 
 ## Approved (Awaiting Merge)
 
@@ -60,12 +60,14 @@ _None._
 
 Issues carrying `loom:curated`.
 
-- **#1**: Take the draft target spec through EE and market review *(curated)*
+- **#3**: Size the sg13_hv synchronous power stage, dead-time driver, and TopMetal2 RON/EM budget *(curated)*
 - **#5**: Qualify closed-loop performance, idle current and extracted macro area *(curated)* *(held)*
 
 ## Proposed (Architect / Hermit)
 
-_None._
+- **#12**: Reuse one netlist hook result for stress planning and deck generation *(hermit)*
+- **#16**: Inline generated circuit text in batch deck composition *(hermit)*
+- **#18**: Retire the single-point startup script that the checkpoint nom-full case repeats *(hermit)*
 
 ## Epics
 
@@ -80,10 +82,10 @@ _None._
 | Important | 1 |
 | Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
 | In Progress (`loom:building`) | 1 |
-| Held, no other bucket | 1 |
-| PRs awaiting review | 1 |
+| Held, no other bucket | 0 |
+| PRs awaiting review | 0 |
 | Approved PRs awaiting merge | 0 |
 | Curated | 2 |
-| Architect / Hermit proposals | 0 |
+| Architect / Hermit proposals | 3 |
 | Active epics | 0 |
 <!-- guide:plan-body:end -->
