@@ -266,6 +266,8 @@ def main() -> int:
             p.add_argument("wave", type=Path)
         p.add_argument("outdir", type=Path)
         p.add_argument("--keep-wave", action="store_true")
+        p.add_argument("--max-step-ns", type=float, default=1.0,
+                       help="retries of a failed start use a finer step")
         p.add_argument("--ngspice-timeout-s", type=int, default=3000)
     args = parser.parse_args()
     if args.command == "list":
@@ -274,7 +276,7 @@ def main() -> int:
 
     outdir = args.outdir.resolve()
     outdir.mkdir(parents=True, exist_ok=True)
-    case = make_case(args.id)
+    case = {**make_case(args.id), "max_step_ns": args.max_step_ns}
     pdk = find_pdk()
     deck = write_deck(case, outdir)
     out = {"case": case, "deck_sha256": hashlib.sha256(deck.read_bytes()).hexdigest(),
