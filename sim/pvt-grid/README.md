@@ -28,9 +28,11 @@ A waveform is about 3.4 GB and ngspice peaks near 17 GB, so [`grid.py`](grid.py)
     --image-profile sim --needs pdk:ihp-sg13g2 --needs tool:ngspice \
     --shard "run tt_p27_v300_i100 sim/pvt-grid/_build/out" \
     --output sim/pvt-grid/_build/out --wait-for-capacity 600 --out ./run
-python3 sim/pvt-grid/report.py pack ./run RESULTS
-python3 sim/pvt-grid/report.py tables RESULTS
+python3 sim/pvt-grid/grid_report.py pack RESULTS ./run ./retry   # retry: failed cases only
+python3 sim/pvt-grid/grid_report.py tables RESULTS
 ```
+
+A failed start is retried once with `--max-step-ns 0.5` appended to the shard arguments; the first outcome stays in the packed result. Timestep convergence uses the same switch at 0.5 and 0.25 ns, compared with `grid_report.py convergence`.
 
 `python3 sim/pvt-grid/grid.py list` prints the 135 ids.
 

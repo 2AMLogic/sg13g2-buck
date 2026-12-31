@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Reconcile the 135 grid results and write the tables of the grid record.
 
-    report.py pack RUNDIR RESULTS     # RUNDIR/**/<id>.json -> RESULTS/cases.json.gz, traces
-    report.py tables RESULTS          # markdown: coverage, VIN, stress, edges, loss
+    grid_report.py pack RESULTS RUNDIR [RETRYDIR]   # **/<id>.json -> cases.json.gz, traces
+    grid_report.py convergence RESULTS RUNDIR...    # finer-step repeats against cases.json.gz
+    grid_report.py tables RESULTS          # markdown: coverage, VIN, stress, edges, loss
 """
 
 from __future__ import annotations
@@ -22,22 +23,81 @@ VIN_MIN, VIN_MAX = 2.70, 3.15
 SETTLE_LIMIT = 0.36e-3
 
 
-def pack(rundir: Path, results: Path) -> None:
+def found_in(rundir: Path, name: str) -> list[Path]:
+    """The distinct result files of one case below a run directory."""
+    return sorted({f.read_bytes(): f for f in rundir.rglob(f"{name}.json")}.values())
+
+
+def pack(results: Path, rundir: Path, retrydir: Path | None = None) -> None:
+    """One result per tuple. A retry never hides the first outcome, which is
+    kept under ``first_attempt``."""
     results.mkdir(parents=True, exist_ok=True)
     cases = {}
     for name in grid.GRID:
-        found = sorted(rundir.rglob(f"{name}.json"))
-        if not found:
+        first = found_in(rundir, name)
+        retry = found_in(retrydir, name) if retrydir else []
+        if len(first) > 1 or len(retry) > 1:
+            raise SystemExit(f"{name}: conflicting results {first + retry}")
+        if not first:
             continue
-        if len({f.read_bytes() for f in found}) > 1:
-            raise SystemExit(f"{name}: conflicting results {found}")
-        cases[name] = json.loads(found[0].read_text())
-        for extra in found[0].parent.glob(f"{name}.currents.csv.gz"):
+        chosen = first[0]
+        result = json.loads(chosen.read_text())
+        if retry:
+            if "failed" not in result:
+                raise SystemExit(f"{name}: retried although the first attempt completed")
+            attempt, chosen = result, retry[0]
+            result = json.loads(chosen.read_text())
+            result["first_attempt"] = {k: attempt.get(k) for k in (
+                "failed", "aborted_at_s", "deck_sha256", "source_commit")}
+            result["first_attempt"]["max_step_ns"] = attempt["case"]["max_step_ns"]
+        cases[name] = result
+        for extra in chosen.parent.glob(f"{name}.currents.csv.gz"):
             (results / "currents").mkdir(exist_ok=True)
             shutil.copy(extra, results / "currents" / extra.name)
     with gzip.open(results / "cases.json.gz", "wt", compresslevel=9) as handle:
         json.dump(cases, handle, separators=(",", ":"))
     print(f"{len(cases)} of {len(grid.GRID)} cases packed")
+
+
+def measures(r: dict) -> dict:
+    """The quantities the timestep comparison is judged on."""
+    edges, stress = r["edges_whole_run"], r["stress"]
+    junction = stress["xls"]["junctions"]["drain"]
+    return {
+        "samples": r["samples"],
+        "HS VDS min (V)": stress["xhs"]["VDS"][0],
+        "LS VDS (SW-PGND) min (V)": stress["xls"]["VDS"][0],
+        "max abs VGS (V)": max(d["peak_vgs_v"] for d in stress.values()),
+        "worst charge (pC)": max(e["q_max_c"] for e in edges.values()) * 1e12,
+        "HS-off gap (ns)": edges["hs_off_ls_on"]["dead_min_s"] * 1e9,
+        "LS-off gap (ns)": edges["ls_off_hs_on"]["dead_min_s"] * 1e9,
+        "overlap (ps)": max(e["overlap_max_s"] for e in edges.values()) * 1e12,
+        "pin VIN max (V)": r["settled"]["vin_pins_settled_v"]["max"],
+        "LS diode peak (mA)": junction["peak_a"] * 1e3,
+        "LS diode longest pulse (ns)": junction["max_width_s"] * 1e9,
+        "LS diode pulse charge (pC)": junction["max_pulse_charge_c"] * 1e12,
+    }
+
+
+def convergence(results: Path, *rundirs: Path) -> None:
+    """Pack finer-step repeats of grid cases and compare them with the 1 ns run."""
+    base = load(results)
+    repeats = {}
+    for f in sorted(p for d in rundirs for p in d.rglob("*.json") if p.stem in grid.GRID):
+        r = json.loads(f.read_text())
+        repeats.setdefault(f.stem, {})[f"{r['case']['max_step_ns']:g}"] = r
+    with gzip.open(results / "convergence.json.gz", "wt", compresslevel=9) as handle:
+        json.dump(repeats, handle, separators=(",", ":"))
+    for name, steps in repeats.items():
+        runs = {f"{base[name]['case']['max_step_ns']:g}": base[name], **steps}
+        order = sorted(runs, key=float, reverse=True)
+        values = {k: measures(runs[k]) for k in order if "failed" not in runs[k]}
+        print(f"`{name}`" + "".join(f"; {k} ns: {state(runs[k])}" for k in order
+                                    if "failed" in runs[k]))
+        print()
+        print("\n".join(table(["quantity", *(f"{k} ns" for k in values)], [
+            (q, *(f"{v[q]:.6g}" for v in values.values()))
+            for q in next(iter(values.values()))])))
 
 
 def load(results: Path) -> dict:
@@ -251,6 +311,8 @@ def main() -> None:
     command, *args = sys.argv[1:]
     if command == "pack":
         pack(*map(Path, args))
+    elif command == "convergence":
+        convergence(*map(Path, args))
     else:
         print("\n".join(tables(Path(args[0]))))
 
