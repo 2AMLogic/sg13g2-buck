@@ -79,6 +79,12 @@ CORNERS: dict[str, Corner] = {
     )
 }
 
+def mos_mismatch(corner: Corner) -> Corner:
+    """Use local MOS mismatch in both SG13G2 MOS libraries at the same PVT."""
+    mos, cap = corner.sections
+    return Corner(corner.name, (mos + "_mismatch", cap), corner.description + ", local MOS mismatch")
+
+
 CORNER_SETS: dict[str, tuple[str, ...]] = {
     # Minimum bar for a quick smoke run. Not a valid evidence matrix on its own.
     "tt": ("tt",),
