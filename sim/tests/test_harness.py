@@ -3,6 +3,7 @@
 import os
 import re
 import subprocess
+from unittest.mock import Mock
 
 import pytest
 
@@ -42,6 +43,19 @@ def test_full_matrix_is_45_distinct_decks(fake_pdk):
         _assert_deck_matches(deck, point)
         for module in ("psp103", "r3_cmc"):
             assert f"\npre_osdi {fake_pdk}/libs.tech/ngspice/osdi/{module}.osdi\n" in deck
+
+
+def test_compose_deck_inserts_hook_lines_before_testbench(fake_pdk):
+    tb, pdk = load(SMOKE), find_pdk()
+    point = build_grid(resolve_corners(["tt"]), [27.0], [2.5])[0]
+    lines = [".subckt load p n", "Rload p n 1k", ".ends load"]
+    hook = Mock(return_value=lines)
+
+    deck = runner.compose_deck(tb, pdk, point, extra_subckts=hook)
+
+    hook.assert_called_once_with(pdk)
+    before_fragment, _ = deck.split(f'.include "{tb.include_path}"')
+    assert "\n".join(lines) in before_fragment
 
 
 def test_sweep_stuck_at_typical_fails_the_deck_assertions(fake_pdk):
