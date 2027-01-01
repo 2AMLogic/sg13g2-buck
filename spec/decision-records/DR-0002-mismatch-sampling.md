@@ -39,7 +39,7 @@ All ten keep their milestone B case definition — duty, 7 ns / 2 ns commanded d
 | 9 | `sf_p27_v300_i0` | 25 | The pilot's other hold-off failure, and one of the two tuples that needed a looser tolerance to converge. Confirms the keeper fix holds under mismatch at its original point. |
 | 10 | `tt_p27_v300_i100` | 25 | The nominal reference of the long [nominal run](../../sim/nominal-switching/records/20261231-101659-96db7d9.md) and of the pilot's two replayed seeds; lets the new samples be compared with existing measurements. |
 
-Seven of the ten already have a matched full-length run on the revised stage. `fs_p125_v315_i250`, `sf_p125_v315_i250` and `ff_p125_v315_i0` do not, and each sampled tuple needs one as its matched baseline; the operator's approved 102-tuple rerun covers them (about 1.4 instance-hours, $0.43 / $1.01).
+Seven of the ten already have a matched full-length run on the revised stage. `fs_p125_v315_i250`, `sf_p125_v315_i250` and `ff_p125_v315_i0` do not, and each sampled tuple needs one as its matched baseline; the operator's approved 102-tuple rerun covers them (about 1.4 instance-hours at the mean job time, $0.43 / $1.01). The [spend gate](#spend-gate) counts them.
 
 ## The 125 dropped tuples
 
@@ -61,7 +61,7 @@ Minimum gaps are not strictly monotonic in delivered VIN. The kept set captures 
 
 Each sample runs from zero to **173.045 µs**, or longer if it has not settled by then. The window covers the supply ramp, hold-off, all 120 µs of soft start and 100 PWM periods after it. Soft start ends at 123 µs because the first command pulse is at 3 µs. That grades 340 commutations per direction and 680 edges per sample, or 255,000 edges across the 375 seeded samples. The pilot graded 1,208 edges per sample and 7,248 in total.
 
-**Settled repetition.** Device offsets are fixed for the whole transient, but edges repeat only once the output filter stops ringing. A sample has settled when, over its last 40 complete PWM periods and in each edge direction, direct charge varies by at most **1 pC** and the realized gap by at most **2 ps** (maximum minus minimum). Those limits are 0.4% of the charge bound and 0.13% of the shortest matched gap, and both are below the largest shifts the pilot measured (1.12 pC and 27.0 ps).
+**Settled repetition.** Device offsets are fixed for the whole transient, but edges repeat only once the output filter stops ringing. A sample has settled when, over its last 40 complete PWM periods and in each edge direction, direct charge varies by at most **1 pC** and the realized gap by at most **2 ps** (maximum minus minimum). Each of the 40 periods must contain exactly one edge per direction with a finite charge and gap. A missing, repeated or unmeasured edge fails the test. Those limits are 0.4% of the charge bound and 0.13% of the shortest matched gap, and both are below the largest shifts the pilot measured (1.12 pC and 27.0 ps).
 
 The [long nominal run](../../sim/nominal-switching/corners/20261231-101659-96db7d9/tt_27c_3.00v.edges.csv) is the only full-length run whose individual edges were kept. It sets the window:
 
@@ -75,7 +75,7 @@ The [long nominal run](../../sim/nominal-switching/corners/20261231-101659-96db7
 | 81–120 | 183.045 | 0.60 | 0.29 | 1.51 | yes |
 
 - **Why 40 periods.** Charge turns at periods 30, 75 and about 120 after soft start, so half a ring lasts about 45 periods. Twenty periods at a turning point look flat: periods 21–40 pass, yet charge later rises another 1.99 pC. Forty periods span most of a half ring, so a 1 pC spread leaves a ringing amplitude of at most about 1.3 pC.
-- **Why 173.045 µs.** In this trace the 40-period test first passes at period 93 and passes at every later stop through 305.045 µs, with spreads of at most 0.63 pC and 1.51 ps. Stopping at period 100 leaves seven periods of margin. After the stop, no LS-off edge has more charge and no edge in either direction has a shorter gap than the last 40 periods kept.
+- **Why 173.045 µs.** In this trace the 40-period test first passes at period 93, with spreads of 0.80 pC and 1.97 ps, and passes at every later stop through 305.045 µs. From period 100 on, the spreads are at most 0.63 pC and 1.51 ps. Stopping at period 100 leaves seven periods of margin. After the stop, no LS-off edge has more charge and no edge in either direction has a shorter gap than the last 40 periods kept.
 - **What the trace does not show.** It is one matched tuple at 100 mA. Lower on-resistance or no load damps the filter less and can take longer to settle. Calibration therefore runs the test on every sampled case before the remaining samples are submitted.
 
 **When the window is extended.** A sample is rerun from zero with its stop 20 µs later if it fails the test, or if its whole-run charge maximum (LS-off edge) or shortest gap (either edge) falls in the last 40 periods. This repeats up to 305.045 µs. Samples of that case not yet submitted take the longer stop. The longer run is the one graded and the shorter stays on record, but a failing edge in either fails the sample. A sample still failing the test at 305.045 µs counts as a failure.
@@ -95,8 +95,8 @@ The [long nominal run](../../sim/nominal-switching/corners/20261231-101659-96db7
 - **Direct counting.** With zero failures in `n` independent seed draws for one case, the one-sided 95% upper bound on that case's failure fraction is `1 − 0.05^(1/n)`. This gives approximately 5.8% for 50 seeds and 11.3% for 25 seeds, compared with 1.5% for the original 200 seeds per case.
 - **Seed reuse.** All ten cases use seeds 1–25 and the five bounding cases also use seeds 26–50. Under the [seeding rule](../target-spec.md#local-mismatch-cases), a seed identifies the same sampled instance across operating points. The 375 observations therefore cover only 50 distinct instances. Outcomes for a given seed can be correlated across cases, so we report no pooled confidence bound.
 - **Extrapolation from the measured spread.** The six pilot samples moved the graded extremum of each measure very little against the matched result for the same tuple on the same stage revision: at most **27.0 ps** of dead-time gap (`ss_p125_v270_i250`, seed 200, HS-off edge, on a 2.2552 ns gap) and at most **1.12 pC** of edge charge (same sample). At the binding tuple the shifts were −13.1 ps on a 1.4997 ns gap and −0.26 pC on 141.2 pC of charge margin. Closing that gap needs a shift about 115× the one measured there, and reaching the charge limit about 540×. Three samples cannot establish a standard deviation, which is why the reduced matrix is sized to estimate one: for a roughly normal measure, 50 seeds fix a case's standard deviation to about ±10% and 25 seeds to about ±15% (1σ). These are planning estimates. Skewed, clustered or rare-valued measures are known less well.
-- **Required reporting.** For every case and each edge direction, report the mean, the sample standard deviation and the worst sample of both the minimum gap and the maximum charge, with the seed, the edge time and the margin expressed in sample standard deviations, alongside the absolute pass/fail count. If a measure has zero spread, report its margin in absolute units and the sigma margin as undefined, and repeat the live-model control for that case before accepting it. Averages and sigma fits still cannot offset a failing sample: one sample with overlap or more than 0.25 nC on any edge fails the row.
-- **Adaptive trigger.** If any case's measured standard deviation of either measure exceeds one tenth of that case's margin to its limit, or if the margin of any sample falls below five sample standard deviations, that case is [extended](#required-samples-and-extensions) to 200 seeds and the result reported before the campaign is called complete.
+- **Required reporting.** For every case and each edge direction, report the mean, the sample standard deviation and the worst sample of both the minimum gap and the maximum charge, with the seed, the edge time, and the case margin and worst sample's margin in sample standard deviations, alongside the absolute pass/fail count. If a measure has zero spread, report its margin in absolute units and the sigma margin as undefined, and repeat the live-model control for that case before accepting it. Averages and sigma fits still cannot offset a failing sample: one sample with overlap or more than 0.25 nC on any edge fails the row.
+- **Adaptive trigger.** A sample's margin is its distance to the limit: the minimum gap itself, because the limit is zero, or 250 pC minus the maximum charge. The case margin is the mean of its samples' margins. For either measure and edge direction, if the sample standard deviation exceeds one tenth of the case margin, or if the worst sample's margin is below five sample standard deviations, that case is [extended](#required-samples-and-extensions) to 200 seeds and the result reported before the campaign is called complete.
 
 ## Order of work and spend gate
 
@@ -116,11 +116,24 @@ Calibration measures actual runtime. The matched control reruns `ff_p125_v315_i2
 
 ### Spend gate
 
-The gate applies to **every** submission after calibration: the remaining 365 samples, and each later extension or rerun. Before submitting, re-estimate the cumulative campaign cost at the on-demand rate. Count every job already run, including failed, repeated and superseded ones, plus everything still to run with the new work included. If that total exceeds the $100 standing allowance, post the estimate on [#3][stage] and submit nothing further until the operator decides.
+The $100 standing allowance is [set per repository](https://github.com/2AMLogic/sg13g2-buck/issues/3#issuecomment-8272455037), so the gate compares it with the repository's total and not the campaign's alone. It applies to **every** campaign submission after calibration: the remaining 365 samples, and each later extension or rerun.
 
-The plan leaves $11.63 of headroom at the worst observed time, so most extensions will need that decision. Extending one bounding case to 200 seeds adds 150 runs and brings the campaign to 526 runs, 173.1 h, $51.94 Spot or $123.63 on demand.
+Before each submission, estimate the total at the on-demand rate and post it on [#3][stage]. The total covers compute since the allowance was set on 2027-01-01:
 
-The operator approved the [102-tuple rerun](https://github.com/2AMLogic/sg13g2-buck/issues/3#issuecomment-8272406647) separately, at about 50 instance-hours ($15 Spot, $36 on demand). It is not in these figures. Together the two come to about $52 Spot or $124 on demand, so each estimate posted on #3 must also show the combined figure.
+- **Campaign.** Every job already run, including failed, repeated and superseded ones, plus everything still to run with the new work included.
+- **Approved reruns.** The operator approved the [102-tuple rerun](https://github.com/2AMLogic/sg13g2-buck/issues/3#issuecomment-8272406647), and this record does not gate or withdraw that approval. Count each of the 102 once: at its actual time if it has run, including any failed attempts, or at its estimate if it has not. Leave a tuple out only if #3 records that it will not be run.
+
+If the total exceeds $100, submit no more campaign work until the operator decides on #3. An operator decision that gives the reruns their own allowance removes them from the total.
+
+| Repository work counted by the spend gate | Instance-hours | Spot | On demand | On demand at mean time | Operator decision |
+|---|---:|---:|---:|---:|---|
+| Campaign alone | 123.8 | $37.13 | $88.37 | $72.02 | not required |
+| Campaign and the 3 baselines it needs | 125.5 | $37.65 | $89.62 | $73.03 | not required |
+| Campaign and all 102 approved reruns | 183.0 | $54.89 | $130.63 | $106.46 | required |
+
+Hours and costs use the worst observed time unless marked, and reruns keep the full 305.045 µs window. **With all 102 reruns still planned, the 365 remaining samples need an operator decision before they are submitted.**
+
+If only the three baselines are run, the plan leaves $10.38 of headroom, so most extensions will still need a decision. Extending one bounding case to 200 seeds adds 150 runs and brings the campaign alone to 526 runs, 173.1 h, $51.94 Spot or $123.63 on demand.
 
 ### Required samples and extensions
 

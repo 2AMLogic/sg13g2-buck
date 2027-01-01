@@ -9,6 +9,7 @@ import argparse
 import csv
 import gzip
 import json
+import math
 import statistics
 import sys
 import tarfile
@@ -49,7 +50,8 @@ PILOT_SAMPLES = {"ff_p125_v315_i250-s001", "fs_m40_v300_i0-s001", "sf_p27_v300_i
                  "ss_p125_v270_i250-s200", "tt_p27_v300_i100-s001", "tt_p27_v300_i100-s002"}
 SPOT_USD_H = 0.30            # assumed Spot planning rate
 ONDEMAND_USD_H = 0.714       # pinned c7i.4xlarge us-east-1 reference
-BUDGET_USD = 100.0           # standing per-repository allowance
+BUDGET_USD = 100.0           # standing allowance for the whole repository
+APPROVED_RERUNS = 102        # full-length matched reruns the operator approved on #3
 CORNERS = ("tt", "ff", "ss", "fs", "sf")
 BINDING = "ls_off_hs_on"     # the only edge direction with material charge
 QUIET = "hs_off_ls_on"
@@ -61,11 +63,10 @@ def graded_edges(stop_s):
 
 
 def load_trace():
-    """Every graded edge of the long nominal run, with numeric measures."""
+    """Every graded edge of the long nominal run. A blank measure becomes NaN."""
     with TRACE.open() as fh:
-        return [{"kind": e["kind"], "command_off_s": float(e["command_off_s"]),
-                 "q_c": float(e["q_c"]),
-                 "dead_time_s": float(e["dead_time_s"]) if e["dead_time_s"] else None}
+        return [{"kind": e["kind"], **{f: float(e[f] or "nan")
+                                       for f in ("command_off_s", "q_c", "dead_time_s")}}
                 for e in csv.DictReader(fh)]
 
 
@@ -76,14 +77,16 @@ def settled_from(stop_s, periods=SETTLED_PERIODS):
 def settled_spread(edges, stop_s, periods=SETTLED_PERIODS):
     """{direction: (charge spread, gap spread)} over the last periods before a stop.
 
-    A direction with a missing edge or gap maps to None.
+    A direction maps to None unless every period holds exactly one edge with a
+    finite charge and gap. Python's min() and max() can skip a NaN.
     """
     start, end = settled_from(stop_s, periods), stop_s - TAIL_S
     out = {}
     for kind in (BINDING, QUIET):
         last = [e for e in edges if e["kind"] == kind and start <= e["command_off_s"] < end]
+        slots = sorted(int((e["command_off_s"] - start) // PERIOD_S) for e in last)
         q, gap = [e["q_c"] for e in last], [e["dead_time_s"] for e in last]
-        whole = len(last) == periods and None not in gap
+        whole = slots == list(range(periods)) and all(map(math.isfinite, q + gap))
         out[kind] = (max(q) - min(q), max(gap) - min(gap)) if whole else None
     return out
 
@@ -177,6 +180,11 @@ def cost():
             "ratio": ratio, "samples": samples, "controls": controls,
             "runs": runs, "rows": rows,
             "untruncated_h": untruncated_h, "full_matrix_h": full_matrix_h}
+
+
+def repository_cost(reruns, full_s):
+    """Price the campaign plus approved full-length reruns against one allowance."""
+    return tuple(map(sum, zip(price(cost()["runs"], full_s), price(reruns, full_s, B_STOP_S))))
 
 
 def report(grid, revised, pilot, trace, out):
@@ -315,6 +323,19 @@ def report(grid, revised, pilot, trace, out):
         print(f"| {stage} | {seeded} | {controls} | {runs} | {hours:.1f} | "
               f"${hours * SPOT_USD_H:.2f} | ${hours * ONDEMAND_USD_H:.2f} |", file=out)
 
+    print("\n| Repository work counted by the spend gate | Instance-hours | Spot | On demand | "
+          "On demand at mean time | Operator decision |", file=out)
+    print("|---|---:|---:|---:|---:|---|", file=out)
+    for work, reruns in (("Campaign alone", 0),
+                         (f"Campaign and the {len(NO_BASELINE)} baselines it needs",
+                          len(NO_BASELINE)),
+                         (f"Campaign and all {APPROVED_RERUNS} approved reruns",
+                          APPROVED_RERUNS)):
+        hours, spot, on_demand = repository_cost(reruns, c["worst_s"])
+        print(f"| {work} | {hours:.1f} | ${spot:.2f} | ${on_demand:.2f} | "
+              f"${repository_cost(reruns, c['mean_s'])[2]:.2f} | "
+              f"{'required' if on_demand > BUDGET_USD else 'not required'} |", file=out)
+
     print(f"\n- {c['runs']} runs without truncation would cost "
           f"{c['untruncated_h']:.1f} h (${c['untruncated_h'] * SPOT_USD_H:,.2f} / "
           f"${c['untruncated_h'] * ONDEMAND_USD_H:,.2f})", file=out)
@@ -338,6 +359,11 @@ def check(grid, revised, pilot, trace):
     for t in kept:
         if t not in m:
             problems.append(f"sampled tuple {t} is not in the matched grid")
+
+    for stage, runs in (("matched", m), ("pilot", pilot),
+                        ("revised-stage", {k: measures(r) for k, r in revised.items()})):
+        problems += [f"{stage} {k} has a measure that is not finite"
+                     for k, v in runs.items() if not all(map(math.isfinite, v.values()))]
 
     keep = [v for k, v in m.items() if k in kept]
     drop = [v for k, v in m.items() if k not in kept]
@@ -396,10 +422,10 @@ def check(grid, revised, pilot, trace):
     c = cost()
     if c["samples"] != 375 or c["runs"] != 376:
         problems.append("expected 375 seeded samples and one matched control")
-    worst = c["rows"]["worst job"][3]
+    worst = repository_cost(len(NO_BASELINE), c["worst_s"])[2]
     if worst > BUDGET_USD:
-        problems.append(f"campaign costs ${worst:,.2f} on demand, over the "
-                        f"${BUDGET_USD:,.0f} allowance")
+        problems.append(f"the campaign and its missing baselines cost ${worst:,.2f} on demand, "
+                        f"over the ${BUDGET_USD:,.0f} repository allowance")
     if c["untruncated_h"] * ONDEMAND_USD_H <= BUDGET_USD:
         problems.append("the untruncated window now fits the allowance; the window "
                         "reduction needs a different justification")
@@ -432,7 +458,10 @@ def main(argv=None):
         c = cost()
         print(f"OK: {len(grid)} matched tuples, {len(SEEDS)} sampled cases, "
               f"{c['samples']} seeded samples + {c['controls']} matched control "
-              f"= {c['runs']} runs, ${c['rows']['worst job'][3]:,.2f} on demand")
+              f"= {c['runs']} runs, ${c['rows']['worst job'][3]:,.2f} on demand, or "
+              f"${repository_cost(APPROVED_RERUNS, c['worst_s'])[2]:,.2f} with all "
+              f"{APPROVED_RERUNS} approved reruns",
+              file=sys.stderr if args.format == "list" else sys.stdout)
         if args.format == "list":
             for t in list(BOUNDING) + list(SENSITIVITY):
                 print(f"{t} {SEEDS[t]}")

@@ -90,8 +90,46 @@ def test_incomplete_edges_are_not_settled(evidence):
     trace = evidence["trace"]
     last = [e for e in trace if e["command_off_s"] < select_cases.STOP_S][-1]
     assert not select_cases.repeats([e for e in trace if e is not last], select_cases.STOP_S)
-    last["dead_time_s"] = None
-    assert not select_cases.repeats(trace, select_cases.STOP_S)
+
+
+@pytest.mark.parametrize("field", ["q_c", "dead_time_s", "command_off_s"])
+@pytest.mark.parametrize("kind", [select_cases.BINDING, select_cases.QUIET])
+def test_nonfinite_edge_is_not_settled(evidence, kind, field):
+    """min() and max() skip a trailing NaN, so the last edge is the one to break."""
+    [e for e in evidence["trace"] if e["kind"] == kind][-1][field] = float("nan")
+    assert not select_cases.repeats(evidence["trace"], select_cases.B_STOP_S)
+    assert any("does not repeat" in p for p in select_cases.check(**evidence))
+
+
+@pytest.mark.parametrize("text", ["NaN", ""])
+@pytest.mark.parametrize("column", ["q_c", "dead_time_s"])
+def test_unmeasured_edge_in_the_csv_fails_the_check(monkeypatch, tmp_path, column, text):
+    header, *rows = select_cases.TRACE.read_text().splitlines()
+    last = rows[-1].split(",")
+    last[header.split(",").index(column)] = text
+    copy = tmp_path / "edges.csv"
+    copy.write_text("\n".join([header, *rows[:-1], ",".join(last)]) + "\n")
+    monkeypatch.setattr(select_cases, "TRACE", copy)
+    assert not select_cases.repeats(select_cases.load_trace(), select_cases.B_STOP_S)
+    assert select_cases.main(["--check"]) == 1
+
+
+@pytest.mark.parametrize("kind", [select_cases.BINDING, select_cases.QUIET])
+def test_duplicate_edge_does_not_replace_a_missing_period(evidence, kind):
+    """The edge count stays at 40 per window, but one period has two and one has none."""
+    edges = [e for e in evidence["trace"] if e["kind"] == kind]
+    for i in range(1, len(edges), select_cases.SETTLED_PERIODS):
+        edges[i].update(edges[i - 1])
+    assert not select_cases.repeats(evidence["trace"], select_cases.B_STOP_S)
+    assert any("does not repeat" in p for p in select_cases.check(**evidence))
+
+
+@pytest.mark.parametrize("stage", ["grid", "revised"])
+def test_nonfinite_case_measure_is_rejected(evidence, stage):
+    run = evidence[stage]["tt_p27_v300_i100"]
+    run["edges_whole_run"][select_cases.QUIET]["q_max_c"] = float("nan")
+    assert any("tt_p27_v300_i100 has a measure that is not finite" in p
+               for p in select_cases.check(**evidence))
 
 
 def test_record_matches_the_selection():
@@ -129,6 +167,31 @@ def test_staged_budget_matches_selection(capsys):
         assert row in record
 
 
+def test_spend_gate_counts_the_approved_reruns(capsys):
+    """The allowance covers the repository: three baselines fit beside C, all 102 do not."""
+    cost = select_cases.cost()
+    worst, mean = cost["worst_s"], cost["mean_s"]
+    campaign = cost["rows"]["worst job"][3]
+    assert select_cases.repository_cost(0, worst)[2] == pytest.approx(campaign)
+    for reruns, needs_decision in ((len(select_cases.NO_BASELINE), False),
+                                   (select_cases.APPROVED_RERUNS, True)):
+        for full_s in (worst, mean):
+            total = select_cases.repository_cost(reruns, full_s)[2]
+            # A rerun keeps milestone B's full window, so it is not scaled by the ratio.
+            rerun_usd = reruns * full_s / 3600 * select_cases.ONDEMAND_USD_H
+            own = select_cases.price(cost["runs"], full_s)[2]
+            assert total == pytest.approx(own + rerun_usd)
+            assert (total > select_cases.BUDGET_USD) is needs_decision
+
+    assert select_cases.main([]) == 0
+    record = RECORD.read_text()
+    rows = [line for line in capsys.readouterr().out.splitlines()
+            if line.startswith("| Campaign a")]
+    assert [row.endswith("| required |") for row in rows] == [False, False, True]
+    for row in rows:
+        assert row in record
+
+
 def test_extension_crosses_the_allowance():
     """The record's example of why the spend gate covers extensions too."""
     cost = select_cases.cost()
@@ -137,7 +200,8 @@ def test_extension_crosses_the_allowance():
     assert cost["rows"]["worst job"][3] < select_cases.BUDGET_USD < on_demand
     gate = RECORD.read_text().split("### Spend gate")[1].split("\n### ")[0]
     assert f"{runs} runs, {hours:.1f} h, ${spot:.2f} Spot or ${on_demand:.2f} on demand" in gate
-    assert f"${select_cases.BUDGET_USD - cost['rows']['worst job'][3]:.2f} of headroom" in gate
+    fits = select_cases.repository_cost(len(select_cases.NO_BASELINE), cost["worst_s"])[2]
+    assert f"${select_cases.BUDGET_USD - fits:.2f} of headroom" in gate
 
 
 def test_cost_includes_matched_control():
@@ -161,9 +225,10 @@ def test_record_uses_per_case_confidence_bounds():
     assert set(re.findall(r"\d+\.\d+%", counting)) == expected
 
 
-def test_list_output_is_the_work_list(capsys):
+@pytest.mark.parametrize("check", [[], ["--check"]])
+def test_list_output_is_the_work_list(capsys, check):
     """`--format list` prints one line per sampled case, bounding tuples first."""
-    assert select_cases.main(["--format", "list"]) == 0
+    assert select_cases.main(["--format", "list", *check]) == 0
     assert capsys.readouterr().out.splitlines() == [
         f"{case} {select_cases.SEEDS[case]}"
         for case in select_cases.BOUNDING + select_cases.SENSITIVITY
