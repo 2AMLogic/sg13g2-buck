@@ -268,7 +268,13 @@ def test_case_statistics_and_adaptive_trigger():
     one = runs([1.5e-9], [1e-10])
     row = report.case_row(NOMINAL, one, True)
     assert (row[f"{tag}_sd"], row[f"{tag}_sigma"], row[f"{tag}_extend"]) == (None, None, 0)
-    assert report.case_row(NOMINAL, {}, False)["failures"] == 25
+    bare = report.case_row(NOMINAL, {}, False)
+    assert bare["failures"] == 25 and bare["gap_lh_extend"] is None and bare["gap_lh_sigma"] is None
+    # A sample that has not repeated yet is neither passing nor contributing to the spread.
+    pending = {1: {STOP: evidence(rows=repeating(STOP)[:-1])}}
+    row = report.case_row(NOMINAL, pending, True)
+    assert (row["passed"], row["pending"], row["failures"]) == (0, 1, 25)
+    assert row["pending_seeds"] == "1@173.045us:does not repeat" and row["gap_lh_extend"] is None
 
 
 def test_batch_image_pdk_marker(fake_pdk):

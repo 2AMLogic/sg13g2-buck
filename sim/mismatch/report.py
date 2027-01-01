@@ -319,8 +319,9 @@ def main():
             w.writerows(every)
     counts = {field: sum(row[field] for row in table)
               for field in ("seeds", "ran", "passed", "failed_runs", "pending", "missing", "failures")}
-    triggers = [f"{row['tuple']} {k}" for row in table for k in row
-                if k.endswith("_extend") and row[k] not in ("", 0)]
+    # A case with no passing sample has no spread to judge, so no trigger either.
+    triggers = [f"{row['tuple']} {k[:-7]}" for row in table for k in row
+                if k.endswith("_extend") and row[k] not in ("", 0, None)]
     print(", ".join(f"{v} {k}" for k, v in counts.items()), file=sys.stderr)
     for name, (status, reason) in sorted(controls.items()):
         print(f"control {name}: {status} {reason}", file=sys.stderr)
