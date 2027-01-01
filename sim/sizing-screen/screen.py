@@ -163,16 +163,11 @@ def write_decks(cases_path: Path, outdir: Path) -> None:
         tb, analyses, plan = planned(case, text)
         tb.analyses, tb.measure = analyses, {}
         point = PvtPoint(CORNERS[case["corner"]], case["temp_c"], case["vin"])
-        fragment = (outdir / "fragment.spice").resolve()
-        fragment.write_text(text)
-        tb.netlist, tb.netlist_bytes, tb.frozen_netlist = fragment, None, None
         deck = compose_deck(tb, pdk, point, num_threads=1, extra_control=plan.export_lines,
-                            pre_control=plan.save_lines)
-        deck = once(deck, f'.include "{fragment}"', text)
+                            pre_control=plan.save_lines, circuit=text)
         # The PDK is rooted on whichever host runs the deck.
         deck = re.sub(rf'"?{re.escape(str(pdk.path.parent))}([^"\s]*)"?', r"$PDK_ROOT\1", deck)
         (outdir / f"{case['id']}.spice").write_text(deck)
-        fragment.unlink()
         decks.append({"id": case["id"], "deck": f"{case['id']}.spice",
                       "outputs": ["wave.raw"], "timeout_s": 900})
     (outdir / "cases.json").write_text(json.dumps(cases, indent=1) + "\n")
