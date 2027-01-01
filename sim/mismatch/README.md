@@ -10,7 +10,7 @@ The full matrix was not funded. On merge of the pull request that carries it, [D
 
 `python3 sim/mismatch/select_cases.py` derives the case list, window and cost from the committed milestone B and pilot evidence. `--format list` lists only seeded work. `--check` checks the selection, the time of every matched gap minimum, settled repetition in the nominal edge trace, and the budget. Except for a plain `--format list`, it exits 1 without a result if any of the 135 matched tuples is missing, if a charge, gap or edge time it uses from the case data is missing or not finite, or if any of the 29 timed reruns lacks exactly one successful job.
 
-No campaign run may start before DR-0002 merges (operator direction of 2027-01-01 on [#3](https://github.com/2AMLogic/sg13g2-buck/issues/3)). The runner and report described below still implement the original matrix. They have no window or case-list option for the sampled protocol yet, and the sample JSON does not hold the per-edge spread that settled repetition needs. `select_cases.repeats()` applies the test to a list of scored edges.
+No campaign run may start before DR-0002 merges (operator direction of 2027-01-01 on [#3](https://github.com/2AMLogic/sg13g2-buck/issues/3)); it merged as PR #31. The runner and report below implement the sampled protocol: `grid.py run` takes the window, and the sample JSON keeps every scored edge, which is what settled repetition needs.
 
 ## Model and stimulus
 
@@ -26,10 +26,14 @@ Run the controls and two nominal seeds from the repository root using the [pinne
 
 ```sh
 python3 sim/mismatch/control.py sim/mismatch/_build/control
-python3 sim/pvt-grid/grid.py run tt_p27_v300_i100 sim/mismatch/_build/runs --mismatch-seed 1
-python3 sim/pvt-grid/grid.py run tt_p27_v300_i100 sim/mismatch/_build/runs --mismatch-seed 2
-python3 sim/mismatch/report.py sim/mismatch/_build/control/control.json sim/mismatch/_build/runs > coverage.csv
+python3 sim/pvt-grid/grid.py run tt_p27_v300_i100 sim/mismatch/_build/runs --mismatch-seed 1 --stop-us 173.045
+python3 sim/pvt-grid/grid.py run tt_p27_v300_i100 sim/mismatch/_build/runs --mismatch-seed 2 --stop-us 173.045
+python3 sim/pvt-grid/grid.py run ff_p125_v315_i250 sim/mismatch/_build/runs --stop-us 173.045   # matched control
+python3 sim/mismatch/report.py sim/mismatch/_build/control/control.json sim/mismatch/_build/runs \
+    --samples samples.csv --json report.json > coverage.csv
 ```
+
+`--stop-us` must lie on the ladder (173.045, 193.045, …, 293.045, 305.045 µs). With `--mismatch-seed` it is required; alone it runs the matched truncation control of that tuple, in `<tuple>-ctl/`. A DR-0002 run lands in `OUTDIR/<id>/<id>.json` and keeps every scored edge in `edge_rows`; it reports no settled regulation.
 
 The [DC control](control.spice) measures one HV and one LV device of each polarity at fixed biases and 27 °C. It runs each of the five process corners with mismatch off (seeds 1 and 2), on (1 and 2), and on again (1). Each invocation starts a fresh ngspice process. Every device must have finite nonzero current, agree across seeds with mismatch off, differ with it on, and reproduce seed 1 on replay. The control retains the decks, logs and measured currents in a fresh directory.
 
@@ -40,18 +44,20 @@ This fleet shard runs one rated-load sample using B’s entry point.
 ```sh
 2am/infra/aws/repo-script-submit.py --source-dir . --issue 3 --script sim/pvt-grid/grid.py \
     --image-profile sim --needs pdk:ihp-sg13g2 --needs tool:ngspice \
-    --shard 'run ff_p125_v315_i250 sim/mismatch/_build/runs --mismatch-seed 1' \
+    --shard 'run ff_p125_v315_i250 sim/mismatch/_build/runs --mismatch-seed 1 --stop-us 173.045' \
     --output sim/mismatch/_build/runs --wait-for-capacity 600 --out ./collected
 ```
+
+Before every submission after calibration, post the spend-gate estimate on #3 as DR-0002 requires.
 
 ## Stage revision
 
 The pilot measured the stage without `Rkhq`, the keeper that now holds the high-side switch off during the supply ramp ([hold-off screen](../holdoff/README.md)). `report.py` compares each deck with the current checkout, so recheck the pilot archive from its own revision (`git worktree add <dir> f5a751a`). Pilot samples do not count towards the matrix for the revised stage.
 
-`python3 sim/mismatch/select_cases.py --format list` gives the tuples and seed counts to run. Pass the collected root(s) to `report.py` with a live control from the same toolchain. B's solver and postprocessor can use about 17 GiB for a single transient.
+`python3 sim/mismatch/select_cases.py --format list` gives the tuples and seed counts to run. Pass the collected root(s) to `report.py` with a live control from the same toolchain. B's solver and postprocessor can use about 17 GiB for a single transient, and about 10 GiB at the sampled window.
 
 ## Reading coverage
 
-Each completed waveform contains 604 HS-off and 604 LS-off commutations. The scorer integrates charge separately for each edge, checks interpolated threshold overlap at both edges and over the whole trace, validates hold-off, and compares the final 100- and 200-period VOUT means against the 0.36 mV settling criterion. The existing terminal monitor scores every stage MOS at every solver step. Missing gate transitions, incomplete measurements, failed starts, solver stops and VGS magnitude violations fail a sample. Unsupported device ratings stay unqualified.
+Each completed waveform at the sampled window contains 340 HS-off and 340 LS-off commutations. The scorer integrates charge separately for each edge, checks interpolated threshold overlap at both edges and over the whole trace, validates hold-off, and compares every edge against zero overlap and 0.25 nC. The existing terminal monitor scores every stage MOS at every solver step. Missing gate transitions, incomplete measurements, failed starts, solver stops and VGS magnitude violations fail a sample. Unsupported device ratings stay unqualified. Settled regulation is not reported: DR-0002 drops it from this row.
 
-The report emits one CSV row for each of the 135 tuples and expects 200 seeds of each, so it cannot yet pass the sampled campaign. `failed_runs` counts attempted samples that failed, `missing` counts unrecorded seeds, and `failures` includes both. Each measured maximum has its seed, commutation direction and command-off time in seconds. A blank maximum means there was no measured edge. The report exits 1 for any failed or missing sample, including a pilot. It refuses duplicate results, mixed model controls and damaged decks. Each executed deck must match, line for line apart from PDK install paths, the deck this checkout writes for that tuple and seed.
+The report emits one CSV row for each of the ten sampled cases and expects the record's seeds of each. `failed_runs` counts samples with a failing edge in any of their runs, `pending` counts samples whose longest run still needs a longer window, `missing` counts unrecorded seeds, and `failures` includes all three. For each edge direction (`hl` is HS-off → LS-on, `lh` is LS-off → HS-on) a row gives the mean, sample standard deviation and worst sample of the minimum gap and maximum charge over the samples that pass, with the worst sample's seed and edge time, the case margin in standard deviations, and whether the adaptive trigger fired (`extend`, or `zero_spread` when the sigma margin is undefined and the live-model control must be repeated). `--samples` writes one row per run on record with its stop and verdict. A sample is graded on its longest run; a failing edge in a shorter one still fails it. The matched control must repeat and reproduce its tuple's revised-stage full-length charge maximum, time and gaps to the precision the records report (0.01 pC, 0.1 ps, 1 ns). The report exits 1 for any failed, pending or missing sample, a failed or absent control, or any adaptive trigger. It refuses duplicate results, mixed model controls, stops off the ladder and damaged decks. Each executed deck must match, line for line apart from PDK install paths, the deck this checkout writes for that tuple, seed and stop.
