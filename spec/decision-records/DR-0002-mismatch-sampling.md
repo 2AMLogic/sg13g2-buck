@@ -1,6 +1,6 @@
 # DR-0002 — Sampled dead-time mismatch campaign for the open-loop stage
 
-**Status: RATIFIED** for the open-loop dead-time mismatch case list, capture window and sample counts, with the accounting, reporting and spend gate that go with them, on merge of the pull request that carries this record (issue [#3][stage]). The [dead time and shoot-through row](../target-spec.md#acceptance-matrix) and its 0.25 nC limit remain `proposed`, because this record does not promote them.
+**Status: RATIFIED on merge** of the pull request that carries this record (issue [#3][stage]), for the open-loop dead-time mismatch case list, capture window and sample counts, with the accounting, reporting and spend gate that go with them. The [dead time and shoot-through row](../target-spec.md#acceptance-matrix) and its 0.25 nC limit remain `proposed`, because this record does not promote them.
 
 This record changes **only the case list, the capture window and the sample count** of the open-loop half of the [dead time and shoot-through mismatch row](../target-spec.md#local-mismatch-cases), owned by [#3][stage]. It keeps that row's pass rule, its model sections, its seeding and accounting rules and its live-model control unchanged. It does not touch the VOUT mismatch row or the integrated dead-time cases owned by [#5][qual], and it changes no acceptance bound anywhere in the [target specification](../target-spec.md).
 
