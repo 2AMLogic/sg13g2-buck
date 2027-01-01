@@ -1,5 +1,6 @@
 """Milestone C must never credit a matched, repeated or incomplete sample."""
 
+import difflib
 import hashlib
 import json
 import sys
@@ -148,3 +149,64 @@ def test_release_marker_above_the_variant_directory(fake_pdk):
     assert grid.find_pdk().version == "0.3.0"
     (fake_pdk / ".pdk-store.json").write_text('{"name":"ihp-sg13g2","version":"0.4.0"}')
     assert grid.find_pdk().version == "0.4.0"  # the variant's own marker wins
+
+
+@pytest.mark.parametrize("stop_us", [173.045, 293.045, 305.045])
+def test_sampled_window_changes_only_the_stop(stop_us, tmp_path, fake_pdk):
+    """A DR-0002 sample is the pilot's full-window sample with a shorter tran and PWL."""
+    full = grid.mismatch_case("ff_p125_v315_i250", 1)
+    sampled = grid.mismatch_case("ff_p125_v315_i250", 1, stop_us * 1e-6)
+    assert sampled == {**full, "stop_s": pytest.approx(stop_us * 1e-6)}
+    before = grid.write_deck(full, tmp_path).read_text()
+    after = grid.write_deck(sampled, tmp_path).read_text()
+    assert f"tran 1n {stop_us:.4f}u 0 1n" in after
+    if stop_us == 305.045:
+        assert after == before  # the ladder ends at B's stop: the pilot's sample
+        return
+    diff = [l for l in difflib.unified_diff(before.splitlines(), after.splitlines(), lineterm="", n=0)
+            if l[:1] in "+-" and not l.startswith(("+++", "---"))]
+    pwl = lambda l: l[1:].lstrip().startswith("+")  # a continuation line of the PWL
+    # Apart from PWL points past the stop, only the tran line moves.
+    assert [l for l in diff if not pwl(l)] == [
+        "-  tran 1n 305.0450u 0 1n", f"+  tran 1n {stop_us:.4f}u 0 1n"]
+    # Each command's PWL is cut at the stop; every point added or removed lies past it.
+    assert len([l for l in diff if pwl(l) and l.startswith("+")]) == 2
+    assert all(float(l[2:].split()[0][:-1]) > stop_us * 1e3 for l in diff if pwl(l))
+    expected = grid.SETTLED if stop_us == 305.045 else (stop_us - 0.045) * 1e-6 - 40 * grid.bench.PERIOD
+    assert grid.settled_from(sampled["stop_s"]) == pytest.approx(expected)
+
+
+@pytest.mark.parametrize("stop_us", [173.0, 183.045, 313.045, 0, -1, "173.045"])
+def test_window_ladder_rejects_other_stops(stop_us):
+    with pytest.raises(ValueError, match="ladder"):
+        grid.mismatch_case(NOMINAL, 1, stop_us * 1e-6 if not isinstance(stop_us, str) else stop_us)
+    with pytest.raises(ValueError, match="ladder"):
+        grid.control_case(NOMINAL, 1.0)
+    assert [round(s * 1e6, 3) for s in grid.dr2.STOP_LADDER_S] == [
+        173.045, 193.045, 213.045, 233.045, 253.045, 273.045, 293.045, 305.045]
+
+
+def test_control_is_the_matched_b_case_at_the_window(tmp_path, fake_pdk):
+    """The truncation control differs from seed 1 only by the model sections and seed."""
+    ctl = grid.control_case("ff_p125_v315_i250", 173.045e-6)
+    base = {**grid.selected_cases()["ff_p125_v315_i250"], "stop_s": 173.045e-6}
+    assert ctl == {**base, "tuple_id": "ff_p125_v315_i250", "id": "ff_p125_v315_i250-ctl"}
+    assert "seed" not in ctl
+    matched = grid.write_deck(ctl, tmp_path).read_text()
+    seeded = grid.write_deck(grid.mismatch_case("ff_p125_v315_i250", 1, 173.045e-6), tmp_path).read_text()
+    assert matched == seeded.replace("mos_ff_mismatch\n", "mos_ff\n").replace(
+        ".options seed=1\n", "").replace(", local MOS mismatch)", ")")
+
+
+def test_sampled_runs_are_graded_per_edge():
+    """Every seeded or control case is a DR-0002 run; a milestone B case is not."""
+    assert grid.sampled(grid.mismatch_case(NOMINAL, 1, 173.045e-6))
+    assert grid.sampled(grid.control_case(NOMINAL, 173.045e-6))
+    assert not grid.sampled(grid.make_case(NOMINAL))
+    assert grid.sampled(grid.mismatch_case(NOMINAL, 1))  # the ladder ends at B's stop
+    edge = {"kind": "ls_off_hs_on", "command_off_s": 1e-6, "q_c": 1e-12, "dead_time_s": 1e-9,
+            "gates_settled": True, "status": "complete", "overlap_s": 0.0, "start_s": 1e-6}
+    assert grid.edge_rows([edge, {"kind": "hs_off_ls_on"}]) == [
+        {k: edge[k] for k in grid.EDGE_ROWS}, {"kind": "hs_off_ls_on", "command_off_s": None,
+                                               "q_c": None, "dead_time_s": None,
+                                               "gates_settled": None, "status": None}]
