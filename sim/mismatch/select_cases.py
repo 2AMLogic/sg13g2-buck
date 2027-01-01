@@ -6,6 +6,7 @@ This script reads committed evidence without running simulations.
 """
 
 import argparse
+import csv
 import gzip
 import json
 import statistics
@@ -22,9 +23,11 @@ RERUN = SIM / "pvt-grid/results/20261231-235400-f7ecd9b/cases.json.gz"
 RERUN_JOBS = SIM / "pvt-grid/results/20261231-235400-f7ecd9b/attempts.json"
 HOLDOFF = SIM / "holdoff/results/20261231-205500-918a4f0/full.json.gz"
 PILOT = SIM / "mismatch/results/20261231-190932-a8475d5/pilot.tar.gz"
+# The only full-length run whose individual edges were kept: case 10, matched.
+TRACE = SIM / "nominal-switching/corners/20261231-101659-96db7d9/tt_27c_3.00v.edges.csv"
 
 # DR-0002 decision constants.
-STOP_S = 133.045e-6          # proposed per-sample stop time
+STOP_S = 173.045e-6          # proposed per-sample stop time
 B_STOP_S = 305.045e-6        # milestone B's stop time
 T_EN_S = 3e-6                # first command pulse; graded periods start here
 SOFT_S = 120e-6              # commanded soft start, so it ends at T_EN + SOFT_S
@@ -32,11 +35,18 @@ SOFT_END_S = T_EN_S + SOFT_S
 PERIOD_S = 0.5e-6
 TAIL_S = 45e-9               # lets the last commutation settle before the stop
 LIMIT_C = 0.25e-9            # proposed per-edge charge bound
+SETTLED_PERIODS = 40         # consecutive periods that must repeat before the stop
+SETTLED_Q_C = 1e-12          # largest charge spread over those periods
+SETTLED_GAP_S = 2e-12        # largest gap spread over those periods
 BOUNDING = ("ff_p125_v315_i250", "ss_p125_v315_i250", "fs_p125_v315_i250",
             "sf_p125_v315_i250", "tt_p125_v315_i250")
 SENSITIVITY = ("ff_m40_v315_i250", "ss_m40_v315_i250", "ff_p125_v315_i0",
                "sf_p27_v300_i0", "tt_p27_v300_i100")
 SEEDS = {**{t: 50 for t in BOUNDING}, **{t: 25 for t in SENSITIVITY}}
+# Sampled tuples with no matched full-length run on the revised stage yet.
+NO_BASELINE = {"fs_p125_v315_i250", "sf_p125_v315_i250", "ff_p125_v315_i0"}
+PILOT_SAMPLES = {"ff_p125_v315_i250-s001", "fs_m40_v300_i0-s001", "sf_p27_v300_i0-s001",
+                 "ss_p125_v270_i250-s200", "tt_p27_v300_i100-s001", "tt_p27_v300_i100-s002"}
 SPOT_USD_H = 0.30            # assumed Spot planning rate
 ONDEMAND_USD_H = 0.714       # pinned c7i.4xlarge us-east-1 reference
 BUDGET_USD = 100.0           # standing per-repository allowance
@@ -48,6 +58,40 @@ QUIET = "hs_off_ls_on"
 def graded_edges(stop_s):
     """Edges the scorer grades for a stop time, as report.py counts them."""
     return 2 * round((stop_s - TAIL_S - T_EN_S) / PERIOD_S)
+
+
+def load_trace():
+    """Every graded edge of the long nominal run, with numeric measures."""
+    with TRACE.open() as fh:
+        return [{"kind": e["kind"], "command_off_s": float(e["command_off_s"]),
+                 "q_c": float(e["q_c"]),
+                 "dead_time_s": float(e["dead_time_s"]) if e["dead_time_s"] else None}
+                for e in csv.DictReader(fh)]
+
+
+def settled_from(stop_s, periods=SETTLED_PERIODS):
+    return stop_s - TAIL_S - periods * PERIOD_S
+
+
+def settled_spread(edges, stop_s, periods=SETTLED_PERIODS):
+    """{direction: (charge spread, gap spread)} over the last periods before a stop.
+
+    A direction with a missing edge or gap maps to None.
+    """
+    start, end = settled_from(stop_s, periods), stop_s - TAIL_S
+    out = {}
+    for kind in (BINDING, QUIET):
+        last = [e for e in edges if e["kind"] == kind and start <= e["command_off_s"] < end]
+        q, gap = [e["q_c"] for e in last], [e["dead_time_s"] for e in last]
+        whole = len(last) == periods and None not in gap
+        out[kind] = (max(q) - min(q), max(gap) - min(gap)) if whole else None
+    return out
+
+
+def repeats(edges, stop_s, periods=SETTLED_PERIODS):
+    """DR-0002's settled-repetition test for one run, both edge directions."""
+    return all(s is not None and s[0] <= SETTLED_Q_C and s[1] <= SETTLED_GAP_S
+               for s in settled_spread(edges, stop_s, periods).values())
 
 
 def load(path):
@@ -65,6 +109,13 @@ def measures(run):
         "gap_lh": w[BINDING]["dead_min_s"],
         "gap_hl": w[QUIET]["dead_min_s"],
     }
+
+
+def gap_minimum(run, kind):
+    """(shortest whole-run gap, its time) for one direction, over both phases."""
+    phases = [run["edges"][f"{kind}/{p}"] for p in ("soft_start", "after_soft_start")]
+    low = min(phases, key=lambda e: e["dead_min_s"])
+    return low["dead_min_s"], low["dead_min_at"]["time_s"]
 
 
 def pilot_samples():
@@ -102,6 +153,12 @@ def monotonic(grid, axis):
     return rising, total
 
 
+def price(runs, full_s, stop_s=STOP_S):
+    """(instance-hours, Spot, on demand) for runs scaled from a full-length job time."""
+    hours = runs * full_s * stop_s / B_STOP_S / 3600
+    return hours, hours * SPOT_USD_H, hours * ONDEMAND_USD_H
+
+
 def cost():
     """Price every transient, including the matched calibration control."""
     elapsed = [j["elapsed_s"] for j in json.loads(RERUN_JOBS.read_text())]
@@ -112,9 +169,7 @@ def cost():
     rows = {}
     for label, full_s in (("mean job", statistics.mean(elapsed)),
                           ("worst job", max(elapsed))):
-        per_h = full_s * ratio / 3600
-        hours = runs * per_h
-        rows[label] = (per_h, hours, hours * SPOT_USD_H, hours * ONDEMAND_USD_H)
+        rows[label] = (price(1, full_s)[0], *price(runs, full_s))
     untruncated_h = runs * max(elapsed) / 3600
     full_matrix_h = 27000 * statistics.mean(elapsed) / 3600
     return {"jobs": len(elapsed), "total_h": sum(elapsed) / 3600,
@@ -124,7 +179,7 @@ def cost():
             "untruncated_h": untruncated_h, "full_matrix_h": full_matrix_h}
 
 
-def report(grid, revised, pilot, out):
+def report(grid, revised, pilot, trace, out):
     kept = list(BOUNDING) + list(SENSITIVITY)
     m = {k: measures(v) for k, v in grid.items()}
 
@@ -176,6 +231,16 @@ def report(grid, revised, pilot, out):
         print(f"- on the revised stage the {len(revised)} re-measured kept tuples place it at "
               f"{min(measures(r)['q_at'] for r in revised.values()) * 1e6:.3f}-"
               f"{max(measures(r)['q_at'] for r in revised.values()) * 1e6:.3f} us", file=out)
+    for name, runs in (("matched grid, kept", {k: v for k, v in grid.items() if k in SEEDS}),
+                       ("matched grid, dropped",
+                        {k: v for k, v in grid.items() if k not in SEEDS}),
+                       ("revised stage, kept", revised)):
+        for kind in (BINDING, QUIET):
+            at = [gap_minimum(r, kind)[1] for r in runs.values()]
+            after = [x for x in at if x >= SOFT_END_S]
+            print(f"- {name}: whole-run `{kind}` gap minimum at {min(at) * 1e6:.3f}-"
+                  f"{max(at) * 1e6:.3f} us, {len(after)} of {len(at)} after soft start"
+                  + (f" (from {min(after) * 1e6:.3f} us)" if after else ""), file=out)
     quiet_late = sum(c["edges_whole_run"][QUIET]["q_max_at_s"] >= STOP_S
                      for c in grid.values())
     diffs = [(c["edges"][f"{k}/soft_start"]["dead_min_s"],
@@ -192,8 +257,21 @@ def report(grid, revised, pilot, out):
           f"{min(b for _, b in narrower) * 1e9:.2f} ns", file=out)
     print(f"- graded edges per sample: {graded_edges(STOP_S)} "
           f"({graded_edges(SOFT_END_S + TAIL_S) // 2} per direction through soft start plus "
-          f"{(graded_edges(STOP_S) - graded_edges(SOFT_END_S + TAIL_S)) // 2} settled periods) "
+          f"{(graded_edges(STOP_S) - graded_edges(SOFT_END_S + TAIL_S)) // 2} periods after it) "
           f"against {graded_edges(B_STOP_S)} at milestone B's stop", file=out)
+
+    print("\n## Settled repetition in the nominal edge trace\n", file=out)
+    print(f"Limits: {SETTLED_Q_C * 1e12:.0f} pC and {SETTLED_GAP_S * 1e12:.0f} ps over "
+          f"{SETTLED_PERIODS} periods, both directions.\n", file=out)
+    print("| Periods after soft start | Stop (us) | LS-off charge spread (pC) | "
+          "LS-off gap spread (ps) | HS-off gap spread (ps) | Repeats |", file=out)
+    print("|---|---:|---:|---:|---:|---|", file=out)
+    for first, last in ((1, 20), (21, 40), (1, 40), (41, 80), (61, 100), (81, 120)):
+        stop, periods = SOFT_END_S + last * PERIOD_S + TAIL_S, last - first + 1
+        s = settled_spread(trace, stop, periods)
+        print(f"| {first}–{last} | {stop * 1e6:.3f} | {s[BINDING][0] * 1e12:.2f} | "
+              f"{s[BINDING][1] * 1e12:.2f} | {s[QUIET][1] * 1e12:.2f} | "
+              f"{'yes' if repeats(trace, stop, periods) else 'no'} |", file=out)
 
     print("\n## Measured mismatch shift in the pilot\n", file=out)
     print("| sample | gap LH (ns) matched -> seed | shift (ps) | "
@@ -225,7 +303,7 @@ def report(grid, revised, pilot, out):
     for label, (per, tot, spot, od) in c["rows"].items():
         print(f"| {label} | {per:.4f} | {tot:.1f} | ${spot:,.2f} | ${od:,.2f} |", file=out)
 
-    calibration = 2 * len(BOUNDING)  # Seeds 1 and 2 on each bounding tuple.
+    calibration = len(SEEDS)  # Seed 1 on every sampled tuple.
     print("\n| Stage | Seeded samples | Matched controls | Runs | Instance-hours | "
           f"Spot at ${SPOT_USD_H:.2f}/h | On demand at ${ONDEMAND_USD_H:.3f}/h |", file=out)
     print("|---|---:|---:|---:|---:|---:|---:|", file=out)
@@ -240,13 +318,17 @@ def report(grid, revised, pilot, out):
     print(f"\n- {c['runs']} runs without truncation would cost "
           f"{c['untruncated_h']:.1f} h (${c['untruncated_h'] * SPOT_USD_H:,.2f} / "
           f"${c['untruncated_h'] * ONDEMAND_USD_H:,.2f})", file=out)
+    extra = 200 - SEEDS[BOUNDING[0]]
+    hours, spot, on_demand = price(c["runs"] + extra, c["worst_s"])
+    print(f"- extending one bounding case to 200 seeds: {c['runs'] + extra} runs, "
+          f"{hours:.1f} h (${spot:,.2f} / ${on_demand:,.2f})", file=out)
     print(f"- the 27,000-sample matrix re-estimated on this stage: "
           f"{c['full_matrix_h']:,.0f} h (${c['full_matrix_h'] * SPOT_USD_H:,.0f} / "
           f"${c['full_matrix_h'] * ONDEMAND_USD_H:,.0f})", file=out)
     return c
 
 
-def check(grid, revised, pilot):
+def check(grid, revised, pilot, trace):
     """Fail if any claim DR-0002 rests on has moved."""
     kept = list(BOUNDING) + list(SENSITIVITY)
     problems = []
@@ -282,10 +364,31 @@ def check(grid, revised, pilot):
         if at >= STOP_S:
             problems.append(f"{c['case']['id']} settled peak at {at * 1e6:.3f} us "
                             "falls outside the window")
+    for missing in sorted(set(SEEDS) - NO_BASELINE - set(revised)):
+        problems.append(f"the revised-stage baseline of {missing} is missing")
+    for missing in sorted(PILOT_SAMPLES - set(pilot)):
+        problems.append(f"pilot sample {missing} is missing")
     for k, r in revised.items():
         at = measures(r)["q_at"]
-        if at >= STOP_S:
-            problems.append(f"revised-stage {k} peaks at {at * 1e6:.3f} us, outside the window")
+        if at >= SOFT_END_S:
+            problems.append(f"revised-stage {k} peaks after soft start at {at * 1e6:.3f} us")
+    # A kept baseline must reach its shortest gap in soft start, as DR-0002 states.
+    # A dropped one must reach it before the periods used to show repetition.
+    for stage, runs in (("matched", grid), ("revised-stage", revised)):
+        for k, r in runs.items():
+            latest = SOFT_END_S if k in SEEDS else settled_from(STOP_S)
+            for kind in (BINDING, QUIET):
+                gap, at = gap_minimum(r, kind)
+                if at >= latest:
+                    problems.append(f"{stage} {k} has its shortest {kind} gap ({gap * 1e9:.4f} ns) "
+                                    f"at {at * 1e6:.3f} us; extend the window or revise its basis")
+
+    stop = STOP_S
+    while stop <= B_STOP_S + PERIOD_S / 2:
+        if not repeats(trace, stop):
+            problems.append(f"the nominal trace does not repeat before {stop * 1e6:.3f} us")
+            break
+        stop += PERIOD_S
     for k, v in pilot.items():
         if v["q"] > LIMIT_C or k.rpartition("-")[0] not in m:
             problems.append(f"pilot sample {k} is over the bound or off-grid")
@@ -319,9 +422,9 @@ def main(argv=None):
     grid = load(GRID)
     revised = {**load(RERUN), **load(HOLDOFF)}
     revised = {k: v for k, v in revised.items() if k in SEEDS}
-    pilot = pilot_samples()
+    pilot, trace = pilot_samples(), load_trace()
     if args.check:
-        problems = check(grid, revised, pilot)
+        problems = check(grid, revised, pilot, trace)
         for p in problems:
             print(f"FAIL: {p}", file=sys.stderr)
         if problems:
@@ -334,7 +437,7 @@ def main(argv=None):
             for t in list(BOUNDING) + list(SENSITIVITY):
                 print(f"{t} {SEEDS[t]}")
         return 0
-    report(grid, revised, pilot, sys.stdout)
+    report(grid, revised, pilot, trace, sys.stdout)
     return 0
 
 
