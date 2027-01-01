@@ -28,20 +28,16 @@ from harness.pdk import find_pdk  # noqa: E402
 from harness.runner import ngspice_version  # noqa: E402
 
 KEEPER = "Rkhq hq pgnd 500k\n"
-PROBE_STOP = "4.0450u"
+PROBE_STOP = 4.045e-6                     # the transient end; the maximum step is the case's
 
 
-def shorten(deck: str) -> str:
-    """The deck with its transient cut to the probe window, same maximum step."""
-    full = f"tran 1n {grid.STOP * 1e6:.4f}u 0 "
-    return grid.screen.once(deck, full, f"tran 1n {PROBE_STOP} 0 ")
-
-
-def probe(name: str, seed: int | None, workdir: Path, pdk) -> dict:
+def probe(name: str, seed: int | None, keeper: bool, workdir: Path, pdk) -> dict:
     case = grid.selected_cases()[name] if seed is None else grid.mismatch_case(name, seed)
-    _, _, spec, plan = grid.planned(case, grid.checkpoint.circuit(case))
+    text = grid.checkpoint.circuit(case)
+    if not keeper:
+        text = grid.screen.once(text, KEEPER, "")
     deck = workdir / "probe.spice"
-    deck.write_text(shorten(grid.write_deck(case, workdir, pdk).read_text()))
+    spec, plan = grid.compose_case(case, text, deck, pdk, PROBE_STOP)
     out = {"deck_sha256": hashlib.sha256(deck.read_bytes()).hexdigest()}
     wave = workdir / "wave.raw"
     wave.unlink(missing_ok=True)
@@ -51,7 +47,7 @@ def probe(name: str, seed: int | None, workdir: Path, pdk) -> dict:
                            stderr=subprocess.STDOUT, check=True, timeout=600)
         time, series = gate_stress.read_wave(
             wave, (*plan.nodes, *plan.current_names, *plan.probes))
-        if time[-1] < float(PROBE_STOP[:-1]) * 1e-6 * (1 - 1e-6):
+        if time[-1] < PROBE_STOP * (1 - 1e-6):
             raise ValueError(f"transient ended at {time[-1]:g} s")
         out["holdoff"] = commutation.analyze(spec, plan.devices, time, series)["holdoff"]
         if set(out["holdoff"]) != {"hs", "ls"}:
@@ -72,11 +68,9 @@ def main() -> int:
     names = args.tuples or list(grid.GRID)
     if unknown := set(names) - set(grid.GRID):
         parser.error(f"unknown tuples: {sorted(unknown)}")
-    if args.without_keeper:
-        stage = grid.checkpoint.circuit
-        grid.checkpoint.circuit = lambda case: grid.screen.once(stage(case), KEEPER, "")
+    keeper = not args.without_keeper
     pdk = find_pdk()
-    result = {"seed": args.seed, "keeper": not args.without_keeper, "probe_stop": PROBE_STOP,
+    result = {"seed": args.seed, "keeper": keeper, "probe_stop": f"{PROBE_STOP * 1e6:.4f}u",
               "pdk_version": pdk.version, "ngspice": ngspice_version(), "tuples": {}}
     if drifts := toolchain.check(pdk.version, result["ngspice"],
                                  ".".join(map(str, sys.version_info[:3]))):
@@ -84,7 +78,7 @@ def main() -> int:
     args.out.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="holdoff-", dir=args.out.parent) as work:
         for name in names:
-            result["tuples"][name] = probe(name, args.seed, Path(work).resolve(), pdk)
+            result["tuples"][name] = probe(name, args.seed, keeper, Path(work).resolve(), pdk)
             args.out.write_text(json.dumps(result, separators=(",", ":")) + "\n")
             print(name, result["tuples"][name].get("failed", "ran"), flush=True)
     return 0
