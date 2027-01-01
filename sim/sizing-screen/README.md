@@ -25,14 +25,12 @@ klt sim /tmp/width/request.json --backend batch --wait-for-capacity 600 \
     --require-pdk-match -o /tmp/width-out
 python3 sizing-screen/screen.py score /tmp/width /tmp/width-out /tmp/width.scored.json
 
-python3 sizing-screen/startup.py decks /tmp/startup 0.4133   # full bench from zero, one deck
-klt sim /tmp/startup/request.json --backend batch --wait-for-capacity 600 -o /tmp/startup-out
-python3 sizing-screen/startup.py score /tmp/startup /tmp/startup-out /tmp/startup.json
-
 python3 sizing-screen/report.py sizing-screen/results/<record-id>
 ```
 
-Each screen deck takes about 30 s on one core and writes about 60 MB. The start-up deck takes about 16 minutes and writes 2.3 GB; scoring it needs about 12 GB of RAM. Waveforms are not retained.
+Each screen deck takes about 30 s on one core and writes about 60 MB. Waveforms are not retained.
+
+To run the full bench from zero at this screen's baseline setting, use the `nom-full` case of the [start-up checkpoint](../startup-checkpoint/README.md#reproduce). It does not write the 125-225 µs `.meas` results or the edge-table CSV, and its duty is fixed at 0.4133. The script that produced them here, `sizing-screen/startup.py`, is available at commit 181d15f.
 
 ## Records
 

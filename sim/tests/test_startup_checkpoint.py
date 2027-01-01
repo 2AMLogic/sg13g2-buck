@@ -20,7 +20,13 @@ def test_reference_case_is_the_full_bench():
     text = checkpoint.circuit(case)
     assert case["stop_s"] == pytest.approx(225.045e-6)
     assert "Rload vout 0 12" in cards(text) and "Lf psw lf1 4.7u" in cards(text)
-    assert "LS->HS 2 ns" in text and "HS->LS 5 ns" in text
+    assert "LS->HS 2 ns" in text and "HS->LS 5 ns" in text and "over 40 us" in text
+    found = {d.name: d for d in gate_stress.devices(text)}
+    assert found["xhs"].w_m == pytest.approx(checkpoint.SELECTED["w_hs_um"] * 1e-6)
+    assert found["xls"].w_m == pytest.approx(checkpoint.SELECTED["w_ls_um"] * 1e-6)
+    _, _, spec, plan = checkpoint.planned(case, text)
+    assert plan.stop_time_s == pytest.approx(225.045e-6)
+    assert spec["settled_from_s"] == pytest.approx(125e-6)
 
 
 def test_case_settings_reach_the_circuit():

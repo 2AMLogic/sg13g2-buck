@@ -29,7 +29,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
 
 from . import commutation, gate_stress
 from .corners import FAMILIES, PvtPoint, check_unique_artifact_ids
@@ -109,6 +109,12 @@ def _osdi_lines(pdk: Pdk) -> list[str]:
     return lines
 
 
+def _subckt_section(pdk: Pdk, extra_subckts: ExtraSubckts | None) -> Iterator[str]:
+    if extra_subckts is not None:
+        yield ""
+        yield from extra_subckts(pdk)
+
+
 def compose_deck(
     tb: Testbench,
     pdk: Pdk,
@@ -146,6 +152,22 @@ def compose_deck(
     assignments to reserved PVT names in that circuit, as well as collisions
     in ``tb.params``.
     """
+    return _compose_deck(
+        tb, pdk, point, num_threads, _subckt_section(pdk, extra_subckts),
+        extra_control=extra_control, pre_control=pre_control, circuit=circuit,
+    )
+
+
+def _compose_deck(
+    tb: Testbench,
+    pdk: Pdk,
+    point: PvtPoint,
+    num_threads: int,
+    subckt_lines: Iterable[str],
+    extra_control: Sequence[str],
+    pre_control: Sequence[str],
+    circuit: str | None = None,
+) -> str:
     for key in reserved_param_collisions(tb.params):
         raise ValueError(f"{tb.name}: {_reserved_param_message(key)}")
     validate_netlist(tb, circuit=circuit)
@@ -169,8 +191,7 @@ def compose_deck(
         for lib in pdk.libs_for(family):
             lines.append(f'.lib "{absolute_path(lib)}" {section}')
 
-    if extra_subckts is not None:
-        lines += ["", *extra_subckts(pdk)]
+    lines.extend(subckt_lines)
 
     lines += [
         "",
@@ -306,11 +327,11 @@ def run_point(
     log_dir.mkdir(parents=True, exist_ok=True)
     deck_path = workdir / f"{point.corner_id}.spice"
     log_path = log_dir / f"{point.corner_id}.log"
-    # Planned from the same fragment and hook text the deck is built from.
     wave_name = f"{point.corner_id}.wave"
     circuit = tb.captured_netlist().decode("utf-8")
-    if extra_subckts is not None:
-        circuit = "\n".join([*extra_subckts(pdk), circuit])
+    # Snapshot the hook once per point so the monitors describe the simulated circuit.
+    subckt_lines = tuple(_subckt_section(pdk, extra_subckts))
+    circuit = "\n".join((*subckt_lines, circuit))
     probes = analyze = None
     if tb.commutation:
         probes = lambda found: commutation.probes(tb.commutation, found)  # noqa: E731
@@ -318,8 +339,8 @@ def run_point(
     if tb.commutation:
         analyze = lambda t, v: commutation.analyze(  # noqa: E731
             tb.commutation, stress.devices, t, v)
-    deck_text = compose_deck(
-        tb, pdk, point, num_threads=num_threads, extra_subckts=extra_subckts,
+    deck_text = _compose_deck(
+        tb, pdk, point, num_threads, subckt_lines,
         extra_control=stress.export_lines, pre_control=stress.save_lines,
     )
     wave_path = workdir / wave_name  # where ngspice (cwd) writes it
