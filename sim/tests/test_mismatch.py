@@ -17,14 +17,33 @@ from report import grid
 NOMINAL = "tt_p27_v300_i100"
 
 
-def evidence():
-    edge = {"edges": report.PERIODS, "q_max_c": 0.25e-9, "q_max_at_s": 5e-6,
-            "overlap_max_s": 0, "overlap_max_at_s": 3.03e-6}
-    return {"ngspice_exit": 0, "stress": {"xls": {"status": "unqualified"}}, "duration_s": grid.STOP, "total_overlap_s": 0,
-            "edges": {"count": 1208, "unscored": 0, "no_dead_time": 0, "not_settled": 0},
+STOP = grid.dr2.STOP_S
+NEXT = grid.dr2.STOP_LADDER_S[1]
+
+
+def repeating(stop_s, settled_q=1e-10, settled_gap=1.5e-9):
+    """Edge rows that repeat over the last 40 periods, with the extrema in soft start."""
+    start = grid.dr2.settled_from(stop_s)
+    rows = [{"kind": "ls_off_hs_on", "command_off_s": 10e-6, "q_c": 0.25e-9, "dead_time_s": 1.4e-9},
+            {"kind": "hs_off_ls_on", "command_off_s": 10.2e-6, "q_c": 1e-15, "dead_time_s": 1.9e-9}]
+    for n in range(grid.dr2.SETTLED_PERIODS):
+        base = start + n * grid.dr2.PERIOD_S
+        rows.append({"kind": "ls_off_hs_on", "command_off_s": base + 0.498e-6,
+                     "q_c": settled_q, "dead_time_s": settled_gap})
+        rows.append({"kind": "hs_off_ls_on", "command_off_s": base + 0.2e-6,
+                     "q_c": 1e-15, "dead_time_s": 2e-9})
+    return rows
+
+
+def evidence(stop_s=STOP, rows=None):
+    periods = grid.dr2.graded_edges(stop_s) // 2
+    edge = {"edges": periods, "q_max_c": 0.25e-9, "q_max_at_s": 1e-5,
+            "overlap_max_s": 0, "overlap_max_at_s": 3.03e-6, "dead_min_s": 1.4e-9}
+    return {"ngspice_exit": 0, "stress": {"xls": {"status": "unqualified"}}, "duration_s": stop_s,
+            "edges": {"count": 2 * periods, "unscored": 0, "no_dead_time": 0, "not_settled": 0},
             "edges_whole_run": {k: edge.copy() for k in report.KINDS},
-            "settled": {"vout_doubling_delta_v": 0.35e-3},
-            "holdoff": {side: {"min_margin_v": 0.4} for side in ("hs", "ls")}}
+            "holdoff": {side: {"min_margin_v": 0.4} for side in ("hs", "ls")},
+            "total_overlap_s": 0, "edge_rows": repeating(stop_s) if rows is None else rows}
 
 
 def controls():
@@ -72,30 +91,80 @@ def test_model_control_checks_each_family_and_replay():
             control.verify(sample)
 
 
-def test_sample_verdict_requires_complete_run_and_both_edges():
-    assert report.grade(evidence()) == "pass"  # equality at 0.25 nC
+def test_run_grade_requires_complete_run_and_both_edges():
+    assert report.grade(evidence(), STOP) == "measured"  # equality at 0.25 nC
+    assert report.graded_periods(STOP) == 340 and report.graded_periods(grid.dr2.B_STOP_S) == 604
     for updates, status in (({"aborted_at_s": 24e-6}, "nonconverged"),
                             ({"ngspice_exit": "timeout"}, "run_failed"),
                             ({"failed": "no waveform"}, "run_failed"),
                             ({"stress": {"xhs": {"status": "violation"}}}, "vgs_violation"),
-                            ({"duration_s": 200e-6}, "incomplete_edges"),
+                            ({"duration_s": 150e-6}, "incomplete_edges"),
                             ({"total_overlap_s": 0.1e-12}, "overlap"),
-                            ({"settled": {"vout_doubling_delta_v": 0.36e-3}}, "unsettled")):
-        assert report.grade({**evidence(), **updates}) == status
+                            ({"edge_rows": None}, "no_edge_rows")):
+        assert report.grade({**evidence(), **updates}, STOP) == status
     for kind in report.KINDS:
-        for field, value, status in (("edges", 603, "incomplete_edges"),
+        for field, value, status in (("edges", 339, "incomplete_edges"),
                                      ("overlap_max_s", 1e-12, "overlap"),
                                      ("q_max_c", 0.2501e-9, "charge")):
             sample = evidence()
             sample["edges_whole_run"][kind][field] = value
-            assert report.grade(sample) == status
+            assert report.grade(sample, STOP) == status
+    sample = evidence()
+    sample["edges"]["count"] = 679
+    assert report.grade(sample, STOP) == "incomplete_edges"
     sample = evidence()
     sample["holdoff"]["ls"]["min_margin_v"] = -0.001
-    assert report.grade(sample) == "failed_holdoff"
+    assert report.grade(sample, STOP) == "failed_holdoff"
+
+
+def test_sample_verdict_grades_the_longest_run_but_any_failing_edge_fails():
+    assert report.verdict({STOP: evidence()}) == ("pass", "")
+    late = [{"kind": "ls_off_hs_on", "command_off_s": grid.dr2.settled_from(STOP) + 0.2e-6,
+             "q_c": 0.25e-9, "dead_time_s": 1.4e-9}, *repeating(STOP)[1:]]
+    late[0]["q_c"], late[1]["q_c"] = 0.2e-9, 0.2e-9
+    assert report.verdict({STOP: evidence(rows=late)})[0] == "pending_extension"  # maximum too late
+    for kind in report.KINDS:
+        rows = repeating(STOP)
+        rows = [e for e in rows if not (e["kind"] == kind and e["command_off_s"] < grid.dr2.SOFT_END_S)]
+        edge = next(e for e in rows if e["kind"] == kind)
+        edge["dead_time_s"] = 1.2e-9  # the shortest gap now sits in the last 40 periods
+        assert report.verdict({STOP: evidence(rows=rows)})[0] == "pending_extension"
+    uneven = repeating(STOP)
+    for e in [e for e in uneven[2:] if e["kind"] == "ls_off_hs_on"][::2]:
+        e["dead_time_s"] = 1.6e-9
+    for rows in (repeating(STOP)[:-1], uneven):  # a missing period, then a spread past 2 ps
+        assert report.verdict({STOP: evidence(rows=rows)}) == ("pending_extension", "does not repeat")
+    full = grid.dr2.B_STOP_S
+    assert report.verdict({full: evidence(full, rows=repeating(full)[:-1])})[0] == "unsettled"  # the cap
+    # The longer run is graded once both are on record, unless either has a failing edge.
+    short = evidence(rows=repeating(STOP)[:-1])  # measured, but it does not repeat
+    assert report.verdict({STOP: short, NEXT: evidence(NEXT)}) == ("pass", "")
+    bad = evidence()
+    bad["edges_whole_run"]["ls_off_hs_on"]["q_max_c"] = 0.26e-9
+    assert report.verdict({STOP: bad, NEXT: evidence(NEXT)}) == ("charge", f"at {STOP * 1e6:g} us")
+    later = evidence(NEXT)
+    later["edges_whole_run"]["ls_off_hs_on"]["q_max_c"] = 0.26e-9
+    assert report.verdict({STOP: evidence(), NEXT: later}) == ("charge", f"at {NEXT * 1e6:g} us")
+
+
+def test_control_verdict_requires_repetition_and_the_baseline():
+    whole = {k: {"edges": 340, "dead_min_s": 1.5e-9, "q_max_c": 1.087616e-10, "q_max_at_s": 94.4981e-6,
+                 "overlap_max_s": 0, "overlap_max_at_s": 0} for k in report.KINDS}
+    baseline = {"edges_whole_run": whole}
+    run = {**evidence(), "edges_whole_run": baseline["edges_whole_run"]}
+    assert report.check_control("ff_p125_v315_i250", STOP, run, baseline) == ("control_pass", "")
+    for field, value in (("q_max_c", 1.0877e-10), ("q_max_c", 1.088e-10), ("dead_min_s", 1.5006e-9),
+                         ("q_max_at_s", 94.5e-6)):
+        moved = {k: {**v, field: value} for k, v in baseline["edges_whole_run"].items()}
+        status, reason = report.check_control("ff_p125_v315_i250", STOP, {**run, "edges_whole_run": moved}, baseline)
+        assert status == ("control_drift" if field != "q_max_at_s" or value != 94.4981e-6 else status) and field in reason
+    assert report.check_control("ff_p125_v315_i250", STOP, {**run, "edge_rows": repeating(STOP)[:-1]}, baseline) == (
+        "control_pending_extension", "does not repeat")
+    assert report.check_control("ff_p125_v315_i250", STOP, {**run, "aborted_at_s": 1e-6}, baseline) == ("nonconverged", "")
 
 
 def test_reconcile_all_seeds_and_refuse_duplicates(tmp_path, fake_pdk):
-    case = grid.mismatch_case(NOMINAL, 2)
+    case = grid.mismatch_case(NOMINAL, 2, STOP)
     deck = grid.write_deck(case, tmp_path)
     model = controls()
     sample = {**evidence(), **{k: model[k] for k in ("ngspice", "osdi_sha256", "pdk_version")},
@@ -106,12 +175,15 @@ def test_reconcile_all_seeds_and_refuse_duplicates(tmp_path, fake_pdk):
     sample["edges_whole_run"]["ls_off_hs_on"]["q_max_c"] = 0.26e-9
     path = deck.with_suffix(".json")
     path.write_text(json.dumps(sample))
-    table = list(report.rows(report.samples(model, [tmp_path])))
+    by_tuple, matched = report.samples(model, [tmp_path])
+    table = list(report.rows(by_tuple))
+    assert len(table) == 10 and sum(r["failures"] for r in table) == 375
+    assert [r["tuple"] for r in table] == list(grid.dr2.SEEDS)
     row = next(r for r in table if r["tuple"] == NOMINAL)
-    assert (row["failed_runs"], row["missing"], row["failed_seeds"]) == (1, 199, "2:charge")
-    assert (row["q_max_seed"], row["q_max_edge"]) == (2, "ls_off_hs_on")
-    assert len(table) == 135
-    assert sum(r["failures"] for r in table) == 27000
+    assert (row["seeds"], row["ran"], row["failed_runs"], row["missing"], row["failures"]) == (25, 1, 1, 24, 25)
+    assert row["failed_seeds"] == "2:charge" and row["baseline"] == "yes"
+    assert next(r for r in table if r["tuple"] == "fs_p125_v315_i250")["baseline"] == "missing"
+    assert matched == {}
     with pytest.raises(ValueError, match="duplicate"):
         report.samples(model, [tmp_path, tmp_path])
     with pytest.raises(ValueError, match="toolchain differs"):
@@ -120,7 +192,7 @@ def test_reconcile_all_seeds_and_refuse_duplicates(tmp_path, fake_pdk):
     original = deck.read_text()
     for old, new, diagnostic in (("mos_tt_mismatch\n", "mos_tt\n", "mos_tt'"),
                                  (".temp 27.0", ".temp 125.0", r"\.temp 125"),
-                                 ("305.0450u 0 1n", "305.0450u 0 5n", "0 5n"),
+                                 ("173.0450u 0 1n", "173.0450u 0 5n", "0 5n"),
                                  ("reltol=1e-4", "reltol=1e-3", "reltol=1e-3"),
                                  (".param vdd_val=3.0", ".param vdd_val=2.7", "vdd_val=2.7"),
                                  (".control\n", ".control\n  alterparam vdd_val=2.7\n", "alterparam")):
@@ -130,6 +202,73 @@ def test_reconcile_all_seeds_and_refuse_duplicates(tmp_path, fake_pdk):
         path.write_text(json.dumps(sample))
         with pytest.raises(ValueError, match=diagnostic):
             report.samples(model, [tmp_path])
+    # A sample at a stop off the ladder is refused.
+    deck.write_text(original)
+    sample["deck_sha256"] = hashlib.sha256(deck.read_bytes()).hexdigest()
+    off = {**sample, "case": {**case, "stop_s": 183.045e-6}}
+    path.write_text(json.dumps(off))
+    with pytest.raises(ValueError, match="ladder"):
+        report.samples(model, [tmp_path])
+    pilot = grid.write_deck(grid.mismatch_case(NOMINAL, 2), tmp_path)
+    full = grid.dr2.B_STOP_S
+    old = {**evidence(full), **{k: sample[k] for k in ("ngspice", "osdi_sha256", "pdk_version", "stress",
+                                                       "device_order", "sections")},
+           "case": grid.mismatch_case(NOMINAL, 2), "edge_rows": None,
+           "deck_sha256": hashlib.sha256(pilot.read_bytes()).hexdigest()}
+    pilot.with_suffix(".json").write_text(json.dumps(old))
+    by_tuple, _ = report.samples(model, [tmp_path])
+    assert report.verdict(by_tuple[NOMINAL][2]) == ("no_edge_rows", f"at {full * 1e6:g} us")
+
+
+def test_control_run_is_reconciled_against_its_own_deck(tmp_path, fake_pdk):
+    case = grid.control_case("ff_p125_v315_i250", STOP)
+    deck = grid.write_deck(case, tmp_path)
+    model = controls()
+    run = {**evidence(), **{k: model[k] for k in ("ngspice", "osdi_sha256", "pdk_version")},
+           "case": case, "deck_sha256": hashlib.sha256(deck.read_bytes()).hexdigest(),
+           "sections": list(grid.CORNERS["ff"].sections),
+           "device_order": [d.name for d in grid.gate_stress.devices(deck.read_text())]}
+    run["stress"] = {dev: {"status": "unqualified"} for dev in run["device_order"]}
+    deck.with_suffix(".json").write_text(json.dumps(run))
+    _, matched = report.samples(model, [tmp_path])
+    assert set(matched) == {"ff_p125_v315_i250"}
+    report.BASELINES["ff_p125_v315_i250"] = {"edges_whole_run": run["edges_whole_run"]}
+    assert report.check_control("ff_p125_v315_i250", STOP, matched["ff_p125_v315_i250"][1],
+                                report.BASELINES["ff_p125_v315_i250"])[0] == "control_pass"
+    seeded = grid.write_deck(grid.mismatch_case("ff_p125_v315_i250", 1, STOP), tmp_path).read_bytes()
+    deck.write_bytes(seeded)  # a seeded deck under the control's name, hash updated to match
+    run["deck_sha256"] = hashlib.sha256(seeded).hexdigest()
+    deck.with_suffix(".json").write_text(json.dumps(run))
+    with pytest.raises(ValueError, match="differs from the requested run"):
+        report.samples(model, [tmp_path])
+
+
+def test_case_statistics_and_adaptive_trigger():
+    """Mean, spread, worst sample and the record's extension triggers, per direction."""
+    def runs(gaps, qs):
+        return {seed: {STOP: {**evidence(), "edges_whole_run": {
+            "ls_off_hs_on": {"edges": 340, "q_max_c": q, "q_max_at_s": 1e-5, "overlap_max_s": 0,
+                             "overlap_max_at_s": 0, "dead_min_s": g},
+            "hs_off_ls_on": {"edges": 340, "q_max_c": 1e-15, "q_max_at_s": 1e-5, "overlap_max_s": 0,
+                             "overlap_max_s": 0, "dead_min_s": 2e-9}}}}
+                for seed, (g, q) in enumerate(zip(gaps, qs), 1)}
+    wide = runs([1.50e-9, 1.55e-9, 1.60e-9, 1.40e-9, 1.45e-9], [1e-10] * 5)
+    row = report.case_row(NOMINAL, wide, True)
+    tag = "gap_lh"
+    assert (row["passed"], row["failures"], row["missing"]) == (5, 20, 20)
+    assert row[f"{tag}_mean"] == pytest.approx(1.5e-9) and row[f"{tag}_sd"] == pytest.approx(0.0791e-9, rel=1e-3)
+    assert (row[f"{tag}_worst"], row[f"{tag}_worst_seed"]) == (1.40e-9, 4)
+    assert row[f"{tag}_sigma"] == pytest.approx(1.5e-9 / 0.0791e-9, rel=1e-3) and row[f"{tag}_extend"] == 0
+    tight = runs([1.50e-9, 1.55e-9, 1.60e-9, 1.40e-9, 1.499e-9], [1e-10] * 4 + [2.4e-10])
+    row = report.case_row(NOMINAL, tight, True)
+    assert row["q_lh_worst_seed"] == 5 and row["q_lh_extend"] == 1  # 240 pC: worst inside 5 sd
+    same = runs([1.5e-9] * 3, [1e-10] * 3)
+    row = report.case_row(NOMINAL, same, True)
+    assert (row[f"{tag}_sd"], row[f"{tag}_sigma"], row[f"{tag}_extend"]) == (0, None, "zero_spread")
+    one = runs([1.5e-9], [1e-10])
+    row = report.case_row(NOMINAL, one, True)
+    assert (row[f"{tag}_sd"], row[f"{tag}_sigma"], row[f"{tag}_extend"]) == (None, None, 0)
+    assert report.case_row(NOMINAL, {}, False)["failures"] == 25
 
 
 def test_batch_image_pdk_marker(fake_pdk):
@@ -139,9 +278,11 @@ def test_batch_image_pdk_marker(fake_pdk):
 
 
 def test_deck_from_another_install_is_accepted(tmp_path, fake_pdk):
-    deck = grid.write_deck(grid.mismatch_case(NOMINAL, 7), tmp_path)
+    deck = grid.write_deck(grid.mismatch_case(NOMINAL, 7, STOP), tmp_path)
     assert str(fake_pdk) in deck.read_text()
-    assert report.portable(deck.read_bytes()) == report.expected_deck(NOMINAL, 7)
+    assert report.portable(deck.read_bytes()) == report.expected_deck(NOMINAL, 7, STOP)
+    ctl = grid.write_deck(grid.control_case(NOMINAL, STOP), tmp_path)
+    assert report.portable(ctl.read_bytes()) == report.written_deck(NOMINAL, STOP, False)
 
 
 def test_release_marker_above_the_variant_directory(fake_pdk):
