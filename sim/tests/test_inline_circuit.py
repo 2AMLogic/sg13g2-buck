@@ -49,3 +49,19 @@ def test_batch_writer_leaves_an_existing_fragment_file_alone(fake_pdk, tmp_path)
     screen.write_decks(cases, out)
     assert (out / "fragment.spice").read_text() == "sentinel\n"
     assert screen.circuit(screen.full({"id": "x"})) in (out / "x.spice").read_text()
+
+
+@pytest.mark.parametrize("directive", [".temp", ".TeMpErAtUrE"])
+def test_batch_writer_rejects_inline_temperature(fake_pdk, tmp_path, monkeypatch, directive):
+    design = tmp_path / "stage.spice"
+    design.write_text(f"{directive} 27\n" + screen.bench.DESIGN.read_text())
+    monkeypatch.setattr(screen.bench, "DESIGN", design)
+    cases = tmp_path / "cases.json"
+    cases.write_text('[{"id": "hot", "temp_c": 125.0}]')
+    out = tmp_path / "decks"
+
+    with pytest.raises(ValueError, match="generated circuit") as exc:
+        screen.write_decks(cases, out)
+
+    assert f"line 1: {directive} 27" in str(exc.value)
+    assert list(out.iterdir()) == []

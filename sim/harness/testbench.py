@@ -233,9 +233,8 @@ MANIFEST_KEYS = (
 
 #: Parameter names the harness itself defines per PVT point. Manifest
 #: ``params`` may not reuse them (case-insensitive), and neither may a
-#: fragment's top-level ``.param`` assignments
-#: (:func:`validate_fragment_param_ownership`); shared by load-time
-#: validation and ``runner.compose_deck``.
+#: fragment's top-level ``.param`` assignments (:func:`validate_netlist`);
+#: shared by load-time validation and ``runner.compose_deck``.
 RESERVED_PVT_PARAMS = ("vdd_val", "vdd_nom", "temp_c")
 
 
@@ -382,38 +381,6 @@ def reserved_fragment_param_assignments(text: str) -> list[tuple[int, str]]:
                 if name.casefold() in RESERVED_PVT_PARAMS:
                     problems.append((_segment_line(segments, base + match.start()), name))
     return problems
-
-
-def validate_fragment_param_ownership(tb: Testbench, text: str | None = None) -> None:
-    """Reject a fragment whose top-level ``.param`` assigns a reserved PVT
-    name, naming the fragment path and each offending line.
-
-    Called from :func:`validate_netlist` (hence by :func:`load`, before
-    inputs are frozen, evidence reserved or a worker launched) and again by
-    ``runner.compose_deck``, so neither a loaded nor a hand-built
-    Testbench can compose competing definitions of the quantities the
-    recorded PVT tuple claims to control. The captured netlist bytes are
-    checked, not a later read of the live file -- or ``text``, when the caller
-    composes generated circuit text instead of the fragment.
-    """
-    source = tb.netlist
-    if text is None:
-        text = tb.captured_netlist().decode("utf-8")
-    else:
-        source = f"{tb.name} (generated circuit)"
-    problems = reserved_fragment_param_assignments(text)
-    if problems:
-        detail = "\n".join(
-            f"  line {line}: assigns {name!r}" for line, name in problems)
-        raise ValueError(
-            f"{source}: netlist fragment must not assign the harness-owned "
-            f"PVT parameters ({', '.join(RESERVED_PVT_PARAMS)}) at the top level -- "
-            "the harness defines them per PVT point ahead of the fragment include, "
-            "so a fragment definition competes with the recorded PVT tuple. Set the "
-            "supply/temperature with 'nominal_supply_v' / 'supply_tolerance' / "
-            "'temperatures_c', or scope the name to a subcircuit (a .param inside "
-            ".subckt ... .ends, or on the .subckt line):\n" + detail
-        )
 
 
 def _manifest_params(manifest: dict, path: Path) -> dict:
@@ -911,23 +878,25 @@ def freeze(tb: Testbench, directory: str | Path) -> Path:
     return out
 
 
-def validate_netlist(tb: Testbench) -> None:
-    """Reject fragments that try to own what the harness owns.
+def validate_netlist(tb: Testbench, *, circuit: str | None = None) -> None:
+    """Reject harness-owned directives and top-level PVT parameter assignments.
 
-    Catching this here is much friendlier than debugging a duplicated
-    ``.end`` or a hardcoded ``.temp 27`` that silently pins every corner to
-    room temperature. The same goes for a top-level ``.param`` assignment
-    to a reserved PVT name (see :func:`validate_fragment_param_ownership`
-    for the scope rule): load runs this before anything is frozen,
-    reserved or launched.
+    Check ``circuit`` when composing generated text inline. Otherwise check
+    the captured fragment. Report each offending line with its source.
 
     Directives are matched by the spellings ngspice honors
     (:func:`directive_kind`), in any letter case: ``.inc`` is ``.include``,
     ``.library`` is ``.lib``, ``.temperature`` is ``.temp``. The legal
     subcircuit terminators ``.ends`` / ``.eom`` are not ``.end``.
     """
+    if circuit is None:
+        text = tb.captured_netlist().decode("utf-8")
+        source = str(tb.netlist)
+    else:
+        text = circuit
+        source = f"{tb.name} (generated circuit)"
+
     problems: list[str] = []
-    text = tb.captured_netlist().decode("utf-8")  # the captured bytes, not the live file
     for lineno, raw in enumerate(text.splitlines(), start=1):
         line = raw.strip()
         if not line.startswith("."):
@@ -936,12 +905,23 @@ def validate_netlist(tb: Testbench) -> None:
             problems.append(f"  line {lineno}: {line}")
     if problems:
         raise ValueError(
-            f"{tb.netlist}: netlist fragments must not contain "
+            f"{source}: netlist fragments must not contain "
             f"{', '.join(FORBIDDEN_DIRECTIVES)} (in any spelling ngspice accepts, "
             "e.g. .inc, .library, .temperature) -- the harness supplies the models, "
             "corner libs, temperature and control block:\n" + "\n".join(problems)
         )
-    validate_fragment_param_ownership(tb)
+    assignments = reserved_fragment_param_assignments(text)
+    if assignments:
+        detail = "\n".join(
+            f"  line {line}: assigns {name!r}" for line, name in assignments)
+        raise ValueError(
+            f"{source}: netlist fragment must not assign the harness-owned "
+            f"PVT parameters ({', '.join(RESERVED_PVT_PARAMS)}) at the top level -- "
+            "the harness defines them per PVT point before the circuit. Set the "
+            "supply/temperature with 'nominal_supply_v' / 'supply_tolerance' / "
+            "'temperatures_c', or scope the name to a subcircuit (a .param inside "
+            ".subckt ... .ends, or on the .subckt line):\n" + detail
+        )
 
 
 def discover(root: str | Path) -> list[Path]:
