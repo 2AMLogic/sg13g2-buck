@@ -56,14 +56,10 @@ def write_decks(outdir: Path, duty: str) -> None:
     outdir.mkdir(parents=True, exist_ok=True)
     text = circuit(float(duty))
     tb, plan = planned(text)
-    fragment = (outdir / "fragment.spice").resolve()
-    fragment.write_text(text)
-    tb.netlist, tb.netlist_bytes, tb.frozen_netlist = fragment, None, None
     deck = compose_deck(tb, pdk, PvtPoint(CORNERS[POINT[0]], *POINT[1:]), num_threads=1,
-                        extra_control=plan.export_lines, pre_control=plan.save_lines)
-    deck = screen.once(deck, f'.include "{fragment}"', text)
+                        extra_control=plan.export_lines, pre_control=plan.save_lines,
+                        circuit=text)
     deck = re.sub(rf'"?{re.escape(str(pdk.path.parent))}([^"\s]*)"?', r"$PDK_ROOT\1", deck)
-    fragment.unlink()
     (outdir / "startup.spice").write_text(deck)
     (outdir / "duty").write_text(duty + "\n")
     (outdir / "request.json").write_text(json.dumps({

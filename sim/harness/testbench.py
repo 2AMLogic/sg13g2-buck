@@ -384,7 +384,7 @@ def reserved_fragment_param_assignments(text: str) -> list[tuple[int, str]]:
     return problems
 
 
-def validate_fragment_param_ownership(tb: Testbench) -> None:
+def validate_fragment_param_ownership(tb: Testbench, text: str | None = None) -> None:
     """Reject a fragment whose top-level ``.param`` assigns a reserved PVT
     name, naming the fragment path and each offending line.
 
@@ -393,15 +393,20 @@ def validate_fragment_param_ownership(tb: Testbench) -> None:
     ``runner.compose_deck``, so neither a loaded nor a hand-built
     Testbench can compose competing definitions of the quantities the
     recorded PVT tuple claims to control. The captured netlist bytes are
-    checked, not a later read of the live file.
+    checked, not a later read of the live file -- or ``text``, when the caller
+    composes generated circuit text instead of the fragment.
     """
-    problems = reserved_fragment_param_assignments(
-        tb.captured_netlist().decode("utf-8"))
+    source = tb.netlist
+    if text is None:
+        text = tb.captured_netlist().decode("utf-8")
+    else:
+        source = f"{tb.name} (generated circuit)"
+    problems = reserved_fragment_param_assignments(text)
     if problems:
         detail = "\n".join(
             f"  line {line}: assigns {name!r}" for line, name in problems)
         raise ValueError(
-            f"{tb.netlist}: netlist fragment must not assign the harness-owned "
+            f"{source}: netlist fragment must not assign the harness-owned "
             f"PVT parameters ({', '.join(RESERVED_PVT_PARAMS)}) at the top level -- "
             "the harness defines them per PVT point ahead of the fragment include, "
             "so a fragment definition competes with the recorded PVT tuple. Set the "

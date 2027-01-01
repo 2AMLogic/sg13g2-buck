@@ -134,15 +134,10 @@ def write_decks(outdir: Path, names: list[str]) -> None:
         text = circuit(case)
         tb, analyses, _, plan = planned(case, text)
         tb.analyses, tb.measure = analyses, {}
-        fragment = (outdir / "fragment.spice").resolve()
-        fragment.write_text(text)
-        tb.netlist, tb.netlist_bytes, tb.frozen_netlist = fragment, None, None
         point = PvtPoint(CORNERS[case["corner"]], case["temp_c"], case["vin"])
         deck = compose_deck(tb, pdk, point, num_threads=1, extra_control=plan.export_lines,
-                            pre_control=plan.save_lines)
-        deck = screen.once(deck, f'.include "{fragment}"', text)
+                            pre_control=plan.save_lines, circuit=text)
         deck = re.sub(rf'"?{re.escape(str(pdk.path.parent))}([^"\s]*)"?', r"$PDK_ROOT\1", deck)
-        fragment.unlink()
         (outdir / f"{case['id']}.spice").write_text(deck)
         decks.append({"id": case["id"], "deck": f"{case['id']}.spice",
                       "outputs": ["wave.raw"], "timeout_s": 3400})
