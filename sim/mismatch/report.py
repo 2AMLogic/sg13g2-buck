@@ -22,6 +22,7 @@ import argparse
 import csv
 import hashlib
 import json
+import math
 import platform
 import re
 import statistics
@@ -68,10 +69,14 @@ RUN_FIELDS = ("tuple", "seed", "stop_us", "min_stop_us", "run_grade", "needs_lon
               "sample_status", "reason", "runs",
               *(f"{field}_{EDGE[kind]}_{end}" for kind in KINDS for field, unit in UNITS.items()
                 for end in (unit, "at_s")),
-              "total_overlap_s", "holdoff_hs_v", "holdoff_ls_v", "edges", "ngspice_exit",
+              "total_overlap_s", "holdoff_hs_v", "holdoff_ls_v", "edges", "edges_sha256", "ngspice_exit",
               "aborted_at_s", "failed", "ngspice_s", "total_s", "instance")
 #: Run fields a rerun may change; the specification requires it to reproduce the others.
 INCIDENTAL = {"min_stop_us", "sample_status", "reason", "runs", "ngspice_s", "total_s", "instance"}
+#: What identifies a matched control between reports.
+CONTROL_FIELDS = ("tuple", "stop_s", "grade", "measures", "edges_sha256")
+#: The command times each phase summary covers, as the scorer splits them.
+PHASES = dict(zip(dr2.PHASES, ((dr2.T_EN_S, dr2.SOFT_END_S), (dr2.SOFT_END_S, math.inf))))
 
 
 def graded_periods(stop_s):
@@ -80,29 +85,67 @@ def graded_periods(stop_s):
 
 
 def edge_mismatch(run):
-    """Where a run's summaries disagree with its own edge rows, or None.
+    """Where a run's summaries disagree with its own edge rows or each other, or None.
 
     The summaries grade a run and the rows decide its window, so a run is only
-    evidence when both describe the same edges. The rows carry no overlap.
+    evidence when all of them describe the same edges. The rows carry no
+    overlap, so its whole-run and per-phase maxima are held to each other.
     """
     rows = run.get("edge_rows")
     if not rows:
         return None
-    pairs = [("edges", f, run["edges"][f], n) for f, n in (
-        ("count", len(rows)), ("unscored", sum(e["q_c"] is None for e in rows)),
-        ("not_settled", sum(not e["gates_settled"] for e in rows)),
-        ("no_dead_time", sum(e["dead_time_s"] is None for e in rows)))]
+    found = []
+
+    def compare(where, summary, source="the edge rows", **wanted):
+        found.extend(f"{where} {field} is {summary.get(field)!r} in the summary and {want!r} in {source}"
+                     for field, want in wanted.items() if summary.get(field) != want)
+
+    compare("edges", run["edges"], count=len(rows), unscored=sum(e["q_c"] is None for e in rows),
+            not_settled=sum(not e["gates_settled"] for e in rows),
+            no_dead_time=sum(e["dead_time_s"] is None for e in rows))
     for kind in KINDS:
         scored = [e for e in rows if e["kind"] == kind and e["q_c"] is not None]
-        most = max(scored, key=lambda e: e["q_c"], default={"q_c": None, "command_off_s": None})
+        most, shortest = extremes(scored)
         whole = run["edges_whole_run"][kind]
-        pairs += [(kind, f, whole[f], want) for f, want in (
-            ("edges", len(scored)), ("q_max_c", most["q_c"]), ("q_max_at_s", most["command_off_s"]),
-            ("dead_min_s", min((e["dead_time_s"] for e in scored if e["dead_time_s"] is not None),
-                               default=None)),
-            ("not_settled", sum(not e["gates_settled"] for e in scored)))]
-    return next((f"{where} {field} is {got!r} in the summary and {want!r} in the edge rows"
-                 for where, field, got, want in pairs if got != want), None)
+        compare(kind, whole, edges=len(scored), q_max_c=most["q_c"], q_max_at_s=most["command_off_s"],
+                dead_min_s=shortest["dead_time_s"], not_settled=sum(not e["gates_settled"] for e in scored))
+        overlaps, at_worst = [], None
+        for phase, (start, end) in PHASES.items():
+            part = [e for e in scored if dr2.finite(e["command_off_s"]) and start <= e["command_off_s"] < end]
+            most, shortest = extremes(part)
+            # The scorer writes no summary for a phase without a scored edge.
+            held = run["edges"].get(f"{kind}/{phase}") or {}
+            held = {**held, "dead_min_at": (held.get("dead_min_at") or {}).get("time_s")}
+            compare(f"{kind}/{phase}", held, edges=len(part) or None, q_max_c=most["q_c"],
+                    q_max_time_s=most["command_off_s"], dead_min_s=shortest["dead_time_s"],
+                    dead_min_at=shortest["command_off_s"])
+            if part:
+                overlaps.append(held.get("overlap_max_s"))
+                if whole.get("overlap_max_at_s") in [e["command_off_s"] for e in part]:
+                    at_worst = overlaps[-1]
+        worst = max(overlaps, default=None) if all(map(dr2.finite, overlaps)) else None
+        compare(kind, whole, "its phase summaries", overlap_max_s=worst)
+        compare(kind, whole, f"the phase of its edge at {whole.get('overlap_max_at_s')!r} s", overlap_max_s=at_worst)
+    return found[0] if found else None
+
+
+def extremes(edges):
+    """The edges with the largest charge and the shortest gap, the first of equals as in the scorer."""
+    none = dict.fromkeys(grid.EDGE_ROWS)
+    return (max(edges, key=lambda e: e["q_c"], default=none),
+            min((e for e in edges if e["dead_time_s"] is not None), key=lambda e: e["dead_time_s"], default=none))
+
+
+def edges_sha256(run):
+    """Digest of every ordered edge measurement, or None for a run without them.
+
+    Two runs can share their extrema and differ in the edges that decide
+    settled repetition, so a rerun has to reproduce this as well.
+    """
+    rows = run.get("edge_rows")
+    if not rows:
+        return None
+    return hashlib.sha256(json.dumps([[e[f] for f in grid.EDGE_ROWS] for e in rows]).encode()).hexdigest()
 
 
 def every_edge(rows, stop_s):
@@ -362,6 +405,7 @@ def attempt(name, seed, stop_s, run):
     row = {**{field: run.get(field) for field in RUN_FIELDS},
            "tuple": name, "seed": seed, "stop_us": us(stop_s), "run_grade": grade(run, stop_s),
            "needs_longer": needs_longer(run, stop_s), "edges": (run.get("edges") or {}).get("count"),
+           "edges_sha256": edges_sha256(run),
            **{f"holdoff_{side}_v": holdoff.get(side, {}).get("min_margin_v") for side in SIDES}}
     for kind, m in measures(run).items():
         for field, unit in UNITS.items():
@@ -373,6 +417,11 @@ def attempt(name, seed, stop_s, run):
 def measured_by(row):
     """What identifies a run between reports: everything a rerun has to reproduce."""
     return [row[field] for field in RUN_FIELDS if field not in INCIDENTAL]
+
+
+def control_measured_by(row):
+    """The same for a matched control."""
+    return [row[field] for field in CONTROL_FIELDS]
 
 
 class Earlier:
@@ -392,7 +441,9 @@ class Earlier:
                 for row in runs:
                     measured_by(row), row["min_stop_us"]  # a row without them cannot be compared
                     self.runs[row["tuple"]].append(row)
-                self.controls += report["controls"] + report["uncollected_controls"]
+                for row in report["controls"] + report["uncollected_controls"]:
+                    control_measured_by(row), row["status"]
+                    self.controls.append(row)
                 self.windows.append(({row["tuple"]: row["next_stop_us"] for row in report["cases"]},
                                      {(row["tuple"], row["seed"]) for row in runs}))
             except (KeyError, TypeError) as exc:
@@ -604,11 +655,11 @@ def main(argv=None):
         status, reason = (check_control(name, stop_s, run, BASELINES[name]) if name in BASELINES
                           else ("no_baseline", ""))
         controls.append({"tuple": name, "stop_s": stop_s, "grade": grade(run, stop_s), "status": status,
-                         "reason": reason, "measures": measures(run)})
-    evidence = [[c[f] for f in ("tuple", "stop_s", "grade", "measures")] for c in controls]
+                         "reason": reason, "measures": measures(run), "edges_sha256": edges_sha256(run)})
+    evidence = [*map(control_measured_by, controls)]
     lost = []
     for c in earlier.controls:
-        if [c[f] for f in ("tuple", "stop_s", "grade", "measures")] not in evidence and c not in lost:
+        if control_measured_by(c) not in evidence and c not in lost:
             lost.append(c)
     counts = {field: sum(row[field] for row in table) for field in
               ("seeds", "ran", "passed", "failed", "pending", "missing", "failures", "extra")}

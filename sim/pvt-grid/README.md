@@ -44,7 +44,7 @@ python3 sim/pvt-grid/grid_report.py merge NEW BASE --option reltol=3e-4 --option
 
 The positional form `merge NEW BASE reltol=3e-4 RUNDIR` still works. Each merge requires a fresh destination. Use a previous merge as `BASE` to retry its remaining failures. Each replacement keeps the preceding result under `previous_attempt`, including its own history. The new `retries.json.gz` retains the earlier batches and appends all runs from `RUNDIR`, including controls. Every `trace.file` in either archive resolves relative to `NEW/currents/`. Additional traces with shared filenames have separate paths under `currents/retries/`.
 
-`python3 sim/pvt-grid/grid.py list` prints the 135 ids. For a milestone C sample, `run ID OUTDIR --mismatch-seed K` inherits the recorded B settings for that tuple. The [mismatch bench](../mismatch/README.md) documents the seed controls and full-matrix report.
+`python3 sim/pvt-grid/grid.py list` prints the 135 ids. For a milestone C sample, `run ID OUTDIR --mismatch-seed K --stop-us 173.045` inherits the recorded B settings for that tuple and stops at the sampled window. `--stop-us` is required with a seed; alone it runs the tuple's matched control. The [mismatch bench](../mismatch/README.md) documents the window ladder, seed controls and campaign report.
 
 ## Current traces
 

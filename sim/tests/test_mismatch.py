@@ -52,18 +52,28 @@ def unsettled(rows):
 def evidence(stop_s=STOP, rows=None, overlap=0.0):
     """A finished run whose summaries follow from its edge rows, as the scorer writes them."""
     rows = repeating(stop_s) if rows is None else rows
-    whole = {}
+    whole, phases = {}, {}
     for kind in report.KINDS:
         chosen = [e for e in rows if e["kind"] == kind and e["q_c"] is not None]
         most = max(chosen, key=lambda e: e["q_c"])
+        for phase, later in (("soft_start", False), ("after_soft_start", True)):
+            part = [e for e in chosen if e["command_off_s"] and (e["command_off_s"] >= 123e-6) == later]
+            if not part:
+                continue
+            peak = max(part, key=lambda e: e["q_c"])
+            short = min((e for e in part if e["dead_time_s"] is not None), key=lambda e: e["dead_time_s"])
+            phases[f"{kind}/{phase}"] = {
+                "edges": len(part), "q_max_c": peak["q_c"], "q_max_time_s": peak["command_off_s"],
+                "dead_min_s": short["dead_time_s"], "dead_min_at": {"time_s": short["command_off_s"]},
+                "overlap_max_s": overlap if kind == "ls_off_hs_on" and not later else 0.0}
         whole[kind] = {"edges": len(chosen), "q_max_c": most["q_c"], "q_max_at_s": most["command_off_s"],
-                       "overlap_max_s": overlap if kind == "ls_off_hs_on" else 0.0, "overlap_max_at_s": 12.5e-6,
+                       "overlap_max_s": overlap if kind == "ls_off_hs_on" else 0.0, "overlap_max_at_s": chosen[0]["command_off_s"],
                        "dead_min_s": min(e["dead_time_s"] for e in chosen if e["dead_time_s"] is not None),
                        "not_settled": sum(not e["gates_settled"] for e in chosen)}
     return {"ngspice_exit": 0, "stress": {"xls": {"status": "unqualified"}}, "duration_s": stop_s,
             "edges": {"count": len(rows), "unscored": sum(e["q_c"] is None for e in rows),
                       "no_dead_time": sum(e["dead_time_s"] is None for e in rows),
-                      "not_settled": sum(not e["gates_settled"] for e in rows)},
+                      "not_settled": sum(not e["gates_settled"] for e in rows), **phases},
             "edges_whole_run": whole, "edge_rows": rows,
             "holdoff": {side: {"min_margin_v": 0.4} for side in ("hs", "ls")}, "total_overlap_s": 0}
 
@@ -184,6 +194,55 @@ def test_retained_samples_are_credited_only_as_their_edges_read(name):
         assert report.verdict({STOP: tampered}) == ("inconsistent_edges", f"at {STOP * 1e6:g} us")
         # The shorter run of an extended sample is held to the same rule.
         assert report.verdict({STOP: tampered, NEXT: evidence(NEXT)})[0] == "inconsistent_edges"
+    for tampered, _ in contradicted_phases(run):
+        assert report.grade(tampered, STOP) == "inconsistent_edges"
+
+
+def contradicted_phases(run):
+    """Copies of a run with one summary field of one phase changed, and that field's name."""
+    for kind in report.KINDS:
+        for phase in ("soft_start", "after_soft_start"):
+            key = f"{kind}/{phase}"
+            held = run["edges"][key]
+            for field, value in (("overlap_max_s", 1e-12), ("overlap_max_s", None), ("q_max_c", 260e-12),
+                                 ("q_max_time_s", 1e-6), ("dead_min_s", 1e-12), ("dead_min_at", {"time_s": 1e-6}),
+                                 ("edges", held["edges"] - 1)):
+                yield {**run, "edges": {**run["edges"], key: {**held, field: value}}}, field
+            yield {**run, "edges": {k: v for k, v in run["edges"].items() if k != key}}, "edges"
+
+
+def test_phase_summaries_must_agree_with_the_run_and_its_edges():
+    """An overlap shown only by a phase summary once left a run credited with none."""
+    good = evidence()
+    for tampered, field in contradicted_phases(good):
+        assert field in report.edge_mismatch(tampered)
+        assert report.grade(tampered, STOP) == "inconsistent_edges"
+    # A run that stopped during soft start has no later phase, and is reported as what it is.
+    stopped = {**evidence(rows=repeating()[:100]), "aborted_at_s": 28e-6}
+    assert "ls_off_hs_on/after_soft_start" not in stopped["edges"]
+    assert report.edge_mismatch(stopped) is None and report.grade(stopped, STOP) == "nonconverged"
+    # The whole-run overlap has to be that of the phase holding the edge it names.
+    worse = evidence(overlap=1e-12)
+    assert report.edge_mismatch(worse) is None and report.grade(worse, STOP) == "overlap"
+    for at_s in (edge_time(300), 12.6e-6, None):
+        whole = {**worse["edges_whole_run"]}
+        whole["ls_off_hs_on"] = {**whole["ls_off_hs_on"], "overlap_max_at_s": at_s}
+        assert "overlap_max_s" in report.edge_mismatch({**worse, "edges_whole_run": whole})
+
+
+def test_retained_report_holds_every_edge_of_its_samples():
+    """The retained report identifies each retained sample by all its measurements, not its extrema."""
+    root = report.HERE / "results/20270101-200226-1bb8be6"
+    rows = json.loads((root / "report.json").read_text())["runs"]
+    assert len(rows) == len([*(root / "samples").glob("*.json.gz")]) == 7
+    for row in rows:
+        path = root / f"samples/{row['tuple']}-s{row['seed']:03}.json.gz"
+        run = json.loads(gzip.decompress(path.read_bytes()))
+        again = report.attempt(row["tuple"], row["seed"], STOP, run)
+        assert report.measured_by(again) == report.measured_by(row)
+        quieter = {**run, "edge_rows": changed(5, run["edge_rows"], q_c=run["edge_rows"][5]["q_c"] / 2)}
+        changes = report.attempt(row["tuple"], row["seed"], STOP, quieter)
+        assert {k for k in row if changes[k] != again[k]} == {"edges_sha256"}
 
 
 def test_sample_verdict_grades_the_longest_run_but_any_failing_edge_fails():
@@ -544,7 +603,7 @@ def test_cli_reconciles_the_required_seeds_by_number(campaign):
         "25", "25", "24", "1", "0", "0", "1", "1"]
     assert row["failed_seeds"] == "1:overlap"
     assert (float(row["worst_overlap_s"]), row["worst_overlap_seed"], row["worst_overlap_edge"],
-            float(row["worst_overlap_at_s"])) == (1e-12, "1", "lh", 12.5e-6)
+            float(row["worst_overlap_at_s"])) == (1e-12, "1", "lh", edge_time(0))
     first.unlink()
     assert campaign.afresh() == 1
     row = campaign.table[NOMINAL]
@@ -654,6 +713,52 @@ def test_cli_an_earlier_report_needs_its_runs_and_controls_again(campaign, tmp_p
 
 
 @pytest.mark.parametrize("route", ["retained", "--prior", "--json"])
+def test_cli_a_rerun_must_reproduce_every_edge_not_only_the_extrema(campaign, route):
+    """Settled repetition depends on edges that no extremum shows, in samples and controls alike."""
+    def report_after():
+        if route == "--json":
+            return campaign.report()
+        return campaign.afresh(*(("--prior", earlier) if route == "--prior" else ()))
+
+    campaign.fill()
+    name = report.CONTROL[0]
+    unsettled_run = measured_run(settled=False)
+    assert report.measures(unsettled_run) == report.measures(measured_run())
+    first = campaign.write(name, None, unsettled_run)
+    original = first.read_bytes()
+    assert campaign.report() == 1 and campaign.json["controls"][0]["status"] == "control_pending_extension"
+    earlier = campaign.keep(retained=route == "retained")
+    campaign.write(name, None, measured_run())
+    for _ in range(2):
+        assert report_after() == 1
+        assert campaign.json["controls"][0]["status"] == "control_pass"
+        assert campaign.json["blockers"] == [f"control {name} at 173.045 us: run of an earlier report "
+                                             "(control_pending_extension) absent or changed"]
+    first.write_bytes(original)  # the unsettled control itself still does not pass
+    assert report_after() == 1
+    assert "control_pending_extension does not repeat" in campaign.json["blockers"][0]
+
+    # A sample with one ordinary edge measured differently is another run too.
+    campaign.write(name, None, measured_run())
+    if route == "retained":
+        (report.RECORDS / "first" / "report.json").unlink()
+        (report.RECORDS / "first").rmdir()
+    assert campaign.afresh() == 0
+    earlier = campaign.keep(retained=route == "retained")
+    path = campaign.root / f"{NOMINAL}-s003-173" / f"{NOMINAL}-s003.json"
+    run = json.loads(path.read_bytes())
+    halved = changed(5, run["edge_rows"], q_c=run["edge_rows"][5]["q_c"] / 2)
+    path.write_text(json.dumps({**run, "edge_rows": halved}))
+    for _ in range(2):
+        assert report_after() == 1
+        row = campaign.table[NOMINAL]
+        assert (row["passed"], row["uncollected_runs"]) == ("24", "3@173.045us:measured")
+    path.write_text(json.dumps({**run, "total_s": 1.0, "instance": "another"}))
+    # A replaced report had also graded the changed run, which is now the one that is absent.
+    assert report_after() == (1 if route == "--json" else 0)
+
+
+@pytest.mark.parametrize("route", ["retained", "--prior", "--json"])
 def test_cli_later_seeds_take_the_window_calibration_found(campaign, route):
     """DR-0002: samples of a case not yet submitted take the longer stop."""
     def report_after():
@@ -699,6 +804,11 @@ def test_cli_refuses_a_run_whose_edges_contradict_its_summaries(campaign):
             path.write_text(json.dumps({**run, "edge_rows": rows}))
             with pytest.raises(ValueError, match=f"{path.name}: .*{field} is .* in the summary"):
                 campaign.report()
+        # No earlier report is needed to refuse an overlap that only a phase summary shows.
+        phase = {**run["edges"]["ls_off_hs_on/soft_start"], "overlap_max_s": 1e-12}
+        path.write_text(json.dumps({**run, "edges": {**run["edges"], "ls_off_hs_on/soft_start": phase}}))
+        with pytest.raises(ValueError, match=f"{path.name}: .*overlap_max_s is 0.0 .* 1e-12 in its phase summaries"):
+            campaign.afresh()
         path.write_text(good)
     assert campaign.report() == 0
 
@@ -756,6 +866,8 @@ def test_earlier_report_must_be_one_of_this_campaign(tmp_path):
     for bad in ({"triggers": []}, {**good, "extensions": {"tt_p27_v270_i0": {"triggers": ["q_lh"]}}},
                 {**good, "runs": [{"tuple": "tt_p27_v270_i0", "seed": 1}]},
                 {**good, "runs": [{"tuple": NOMINAL, "seed": 1, "stop_us": 173.045}]},
+                {**good, "controls": [{"tuple": NOMINAL, "stop_s": STOP, "grade": "measured", "measures": {},
+                                       "status": "control_pass"}]},  # without its edge digest
                 {k: v for k, v in good.items() if k != "uncollected"}):
         path.write_text(json.dumps(bad))
         with pytest.raises(ValueError, match="not a report"):
