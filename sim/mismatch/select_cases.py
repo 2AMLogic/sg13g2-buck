@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
 """Derive and check the sampled dead-time mismatch case list of DR-0002.
 
-Everything here is read from committed milestone B and pilot evidence; the
-script simulates nothing. `--check` re-derives every quantitative claim the
-record makes about case selection, window and cost and fails if one moves.
+This script reads committed evidence without running simulations.
+`--check` verifies the selection, window and spend constraints.
 """
 
 import argparse
@@ -104,21 +103,24 @@ def monotonic(grid, axis):
 
 
 def cost():
-    """Per-sample instance time and campaign cost from the revised-stage jobs."""
+    """Price every transient, including the matched calibration control."""
     elapsed = [j["elapsed_s"] for j in json.loads(RERUN_JOBS.read_text())]
     ratio = STOP_S / B_STOP_S
     samples = sum(SEEDS.values())
+    controls = 1  # Matched truncation check, outside the seeded work list.
+    runs = samples + controls
     rows = {}
     for label, full_s in (("mean job", statistics.mean(elapsed)),
                           ("worst job", max(elapsed))):
         per_h = full_s * ratio / 3600
-        rows[label] = (per_h, samples * per_h, samples * per_h * SPOT_USD_H,
-                       samples * per_h * ONDEMAND_USD_H)
-    untruncated_h = samples * max(elapsed) / 3600
+        hours = runs * per_h
+        rows[label] = (per_h, hours, hours * SPOT_USD_H, hours * ONDEMAND_USD_H)
+    untruncated_h = runs * max(elapsed) / 3600
     full_matrix_h = 27000 * statistics.mean(elapsed) / 3600
     return {"jobs": len(elapsed), "total_h": sum(elapsed) / 3600,
             "mean_s": statistics.mean(elapsed), "worst_s": max(elapsed),
-            "ratio": ratio, "samples": samples, "rows": rows,
+            "ratio": ratio, "samples": samples, "controls": controls,
+            "runs": runs, "rows": rows,
             "untruncated_h": untruncated_h, "full_matrix_h": full_matrix_h}
 
 
@@ -218,13 +220,26 @@ def report(grid, revised, pilot, out):
     print(f"Basis: {c['jobs']} revised-stage full-length jobs, {c['total_h']:.3f} "
           f"instance-hours, {c['mean_s']:.1f} s mean and {c['worst_s']:.0f} s worst. "
           f"Window ratio {c['ratio']:.4f}.\n", file=out)
-    print("| basis | h/sample | campaign h | Spot | on demand |", file=out)
+    print("| basis | h/run | campaign h | Spot | on demand |", file=out)
     print("|---|---:|---:|---:|---:|", file=out)
     for label, (per, tot, spot, od) in c["rows"].items():
         print(f"| {label} | {per:.4f} | {tot:.1f} | ${spot:,.2f} | ${od:,.2f} |", file=out)
-    print(f"\n- {c['samples']} samples; untruncated window would cost "
-          f"{c['untruncated_h']:.1f} h (${c['untruncated_h'] * SPOT_USD_H:,.0f} / "
-          f"${c['untruncated_h'] * ONDEMAND_USD_H:,.0f})", file=out)
+
+    calibration = 2 * len(BOUNDING)  # Seeds 1 and 2 on each bounding tuple.
+    print("\n| Stage | Seeded samples | Matched controls | Runs | Instance-hours | "
+          f"Spot at ${SPOT_USD_H:.2f}/h | On demand at ${ONDEMAND_USD_H:.3f}/h |", file=out)
+    print("|---|---:|---:|---:|---:|---:|---:|", file=out)
+    for stage, seeded, controls in (("Calibration", calibration, c["controls"]),
+                                    ("Remainder", c["samples"] - calibration, 0),
+                                    ("Total", c["samples"], c["controls"])):
+        runs = seeded + controls
+        hours = runs * c["rows"]["worst job"][0]
+        print(f"| {stage} | {seeded} | {controls} | {runs} | {hours:.1f} | "
+              f"${hours * SPOT_USD_H:.2f} | ${hours * ONDEMAND_USD_H:.2f} |", file=out)
+
+    print(f"\n- {c['runs']} runs without truncation would cost "
+          f"{c['untruncated_h']:.1f} h (${c['untruncated_h'] * SPOT_USD_H:,.2f} / "
+          f"${c['untruncated_h'] * ONDEMAND_USD_H:,.2f})", file=out)
     print(f"- the 27,000-sample matrix re-estimated on this stage: "
           f"{c['full_matrix_h']:,.0f} h (${c['full_matrix_h'] * SPOT_USD_H:,.0f} / "
           f"${c['full_matrix_h'] * ONDEMAND_USD_H:,.0f})", file=out)
@@ -241,8 +256,6 @@ def check(grid, revised, pilot):
     for t in kept:
         if t not in m:
             problems.append(f"sampled tuple {t} is not in the matched grid")
-    if sum(SEEDS.values()) != 375:
-        problems.append("sample count is not 375")
 
     keep = [v for k, v in m.items() if k in kept]
     drop = [v for k, v in m.items() if k not in kept]
@@ -278,6 +291,8 @@ def check(grid, revised, pilot):
             problems.append(f"pilot sample {k} is over the bound or off-grid")
 
     c = cost()
+    if c["samples"] != 375 or c["runs"] != 376:
+        problems.append("expected 375 seeded samples and one matched control")
     worst = c["rows"]["worst job"][3]
     if worst > BUDGET_USD:
         problems.append(f"campaign costs ${worst:,.2f} on demand, over the "
@@ -311,9 +326,10 @@ def main(argv=None):
             print(f"FAIL: {p}", file=sys.stderr)
         if problems:
             return 1
+        c = cost()
         print(f"OK: {len(grid)} matched tuples, {len(SEEDS)} sampled cases, "
-              f"{sum(SEEDS.values())} samples, "
-              f"${cost()['rows']['worst job'][3]:,.2f} on demand")
+              f"{c['samples']} seeded samples + {c['controls']} matched control "
+              f"= {c['runs']} runs, ${c['rows']['worst job'][3]:,.2f} on demand")
         if args.format == "list":
             for t in list(BOUNDING) + list(SENSITIVITY):
                 print(f"{t} {SEEDS[t]}")

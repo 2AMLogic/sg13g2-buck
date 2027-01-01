@@ -6,7 +6,9 @@ The [six-sample pilot](records/20261231-190932-a8475d5.md) completed 7,248 commu
 
 ## Proposed reduction (not yet ratified)
 
-The full matrix was not funded. [DR-0002](../../spec/decision-records/DR-0002-mismatch-sampling.md) proposes ten sampled tuples, 50 or 25 seeds each (375 samples), a 133.045 µs window covering power-up, soft start and 20 settled periods, and the same pass rule, at an estimated 94.9 instance-hours. `python3 sim/mismatch/select_cases.py` derives that case list, window and cost from the committed milestone B and pilot evidence; `--check` fails if a claim behind it has moved. Until that record is ratified the 27,000-sample matrix below is the requirement and no campaign run may start (operator direction of 2027-01-01 on [#3](https://github.com/2AMLogic/sg13g2-buck/issues/3)). The runner has no window or case-list option for the reduced protocol yet.
+The full matrix was not funded. [DR-0002](../../spec/decision-records/DR-0002-mismatch-sampling.md) proposes ten sampled tuples, 50 or 25 seeds each, a 133.045 µs window covering power-up, soft start and 20 settled periods, and the same pass rule. The proposed budget covers 375 seeded samples and one matched truncation control, or 376 runs at an estimated 95.2 instance-hours. Seeds repeat across tuples, so confidence bounds apply per case.
+
+`python3 sim/mismatch/select_cases.py` derives the case list, window and cost from the committed milestone B and pilot evidence. `--format list` lists only seeded work. `--check` checks the selection and budget. Until that record is ratified the 27,000-sample matrix below is the requirement and no campaign run may start (operator direction of 2027-01-01 on [#3](https://github.com/2AMLogic/sg13g2-buck/issues/3)). The runner has no window or case-list option for the reduced protocol yet.
 
 ## Model and stimulus
 

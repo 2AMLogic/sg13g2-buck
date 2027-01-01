@@ -10,7 +10,7 @@
 |---|---|---|
 | Cases | All 135 PVT/load tuples | The 10 sampled tuples below |
 | Seeds per case | 200 (`k` = 1…200) | 50 (`k` = 1…50) on the five bounding tuples, 25 (`k` = 1…25) on the five sensitivity tuples |
-| Samples | 27,000 | 375 |
+| Seeded samples | 27,000 | 375, plus one matched control for 376 runs in total |
 | Window | Power-up through the settled window, 305.045 µs | Power-up through the end of soft start plus 20 complete settled PWM periods, 133.045 µs |
 | Pass rule | Zero gate overlap and ≤0.25 nC on any edge, in every sample | unchanged |
 | Accounting | Failed start, non-convergence or missing sample is a failure | unchanged, against the 375 required samples |
@@ -18,7 +18,7 @@
 
 ## Why the full matrix is not run
 
-The [pilot](../../sim/mismatch/records/20261231-190932-a8475d5.md) estimated 15,446 worker-hours for 27,000 samples from six local transients. Re-estimated on the current stage from the 29 fleet jobs of the [revised-stage rerun](../../sim/pvt-grid/records/20261231-235400-f7ecd9b.md) — 13.714 instance-hours for 29 full-length transients, 1702.4 s mean and 2089 s worst — the same matrix is **12,768 instance-hours, about $3,830 at an assumed $0.30/hour Spot planning rate and $9,116 at the $0.714/hour on-demand reference**, rising to 15,668 hours ($4,700 / $11,187) if every sample ran as slowly as the worst observed job. The operator did not fund it and directed that the matrix be sampled at key points instead (rulings of 2027-01-01 on [#3][stage]). The standing allowance is $100 of compute per repository before asking.
+The [pilot](../../sim/mismatch/records/20261231-190932-a8475d5.md) estimated 15,446 worker-hours for 27,000 samples from six local transients. Re-estimated on the current stage from the 29 fleet jobs of the [revised-stage rerun](../../sim/pvt-grid/records/20261231-235400-f7ecd9b.md) — 13.714 instance-hours for 29 full-length transients, 1702.4 s mean and 2089 s worst — the same matrix is **12,768 instance-hours, about $3,831 at an assumed $0.30/hour Spot planning rate and $9,117 at the $0.714/hour on-demand reference**, rising to 15,668 hours ($4,700 / $11,187) if every sample ran as slowly as the worst observed job. The operator did not fund it and directed that the matrix be sampled at key points instead (rulings of 2027-01-01 on [#3][stage]). The standing allowance is $100 of compute per repository before asking.
 
 The on-demand reference is the pilot's pinned `c7i.4xlarge` US East (N. Virginia) rate; the realized fleet mix in the rerun was 17 `c7i.4xlarge`, 9 `c6i.4xlarge` and 3 `m6i.4xlarge`, whose on-demand rates differ. Spot prices vary. These figures exclude instance start-up, queuing, storage, transfer and retries.
 
@@ -53,24 +53,25 @@ The kept set bounds the dropped set on every graded measure of the matched grid:
 | Shortest LS-off → HS-on gap | 1.4997 ns | 1.5003 ns | `ff_p125_v300_i250` |
 | Shortest HS-off → LS-on gap | 1.7289 ns | 2.1255 ns | `ss_p125_v300_i250` |
 
-Minimum gaps are not strictly monotonic in delivered VIN, so the kept set was chosen from the measured minima rather than by assumption: per corner and edge direction, 8 of the 10 minima sit on a kept tuple, and the two exceptions (SS and FS, LS-off edge) are 0.3 ps and 0.6 ps shorter at 3.00 V than at 3.15 V. The six FF tuples at 125 °C and 3.00–3.15 V form one population with gaps of 1.4997–1.5057 ns, a 6.0 ps spread; `ff_p125_v315_i250` is that family's shortest-gap and largest-charge member.
+Minimum gaps are not strictly monotonic in delivered VIN. The kept set captures 8 of the 10 measured minima by corner and edge direction. The two exceptions (SS and FS, LS-off edge) are 0.3 ps and 0.6 ps shorter at 3.00 V than at 3.15 V. The six FF tuples at 125 °C and 3.00–3.15 V have gaps of 1.4997–1.5057 ns, a 6.1 ps spread calculated before rounding. Of these, `ff_p125_v315_i250` has the shortest gap and largest charge.
 
 **What this reasoning does not establish.** The envelope above is a matched-device result. Transferring the sampled mismatch spread to the 125 dropped tuples assumes that the spread depends on the devices and the driver topology rather than on the operating point, which the sampled corners test but do not prove for every dropped point — `ff_p125_v300_i250` sits 0.6 ps from the sampled minimum, well inside the measured shift. This is an engineering judgement recorded here, not a measurement. Any later result that moves a dropped tuple's matched charge or gap outside the table above requires that tuple to be sampled.
 
 ## Window
 
-Each sample runs from zero to **133.045 µs**: the supply ramp, hold-off, all 120 µs of soft start, which ends at 123 µs because the first command pulse is at 3 µs, and 20 complete settled PWM periods. That grades 260 commutations per direction and 520 edges per sample, 195,000 over the campaign, against 1,208 per sample and 7,248 in total in the pilot.
+Each sample runs from zero to **133.045 µs**. The window covers the supply ramp, hold-off, all 120 µs of soft start and 20 complete settled PWM periods. Soft start ends at 123 µs because the first command pulse is at 3 µs. That grades 260 commutations per direction and 520 edges per sample, or 195,000 edges across the 375 seeded samples. The pilot graded 1,208 edges per sample and 7,248 in total.
 
 - In **all 135** matched tuples the whole-run maximum charge on the binding edge occurs during soft start, at 11.998–116.498 µs, where the duty ramp gives the shortest gap at the largest inductor current. On the revised stage the seven re-measured kept tuples place it at 11.998–111.498 µs.
 - In **all 135** tuples the maximum after soft start occurs at 123.498 µs, the first settled period, inside the retained 20. The window therefore keeps both the whole-run maximum and the post-soft-start maximum of every matched tuple.
 - Sampled device offsets are fixed for the whole transient, so settled edges repeat period to period; the retained 20 periods are there to show that repetition, not to average it out.
 - Hold-off is graded in every sample. The pilot's two failures occurred at 0.549 µs and 0.726 µs.
 
-**What the shorter window gives up.** It drops the settled VOUT mean and the 0.36 mV doubled-window check, which grade the VOUT row on the deterministic grid and in [#5][qual], not this row; mismatch samples will no longer report settled regulation. It can also move the reported HS-off → LS-on maximum, whose whole-run maximum falls after 133.045 µs in 27 tuples at values of at most 2.88 fC. Matched settled gaps differ from soft-start gaps by at most 601 ps; in the five tuples where the settled gap is the shorter of the two the difference is at most 37.8 ps and every one of them sits at 3.63 ns or wider, far from the limit. Milestone B recorded no timestamp for the gap minimum, so the campaign must report the settled gap minimum with its time, and any sampled tuple whose settled minimum lands in the last two retained periods requires the window to be extended for that tuple.
+**What the shorter window gives up.** It drops the settled VOUT mean and the 0.36 mV doubled-window check, which grade the VOUT row on the deterministic grid and in [#5][qual]. Mismatch samples will no longer report settled regulation. Truncation can also move the reported HS-off → LS-on maximum, whose whole-run maximum falls after 133.045 µs in 27 tuples at values of at most 2.88 fC. Matched settled gaps differ from soft-start gaps by at most 601 ps. In 5 of 270 tuple/direction pairs the settled gap is shorter, by at most 37.8 ps, and remains at least 3.63 ns. Milestone B recorded no timestamp for the gap minimum, so the campaign must report the settled gap minimum with its time, and any sampled tuple whose settled minimum lands in the last two retained periods requires the window to be extended for that tuple.
 
 ## What the seed counts prove
 
-- **Direct counting.** Zero failures in 50 clean samples bound one case's failure fraction below 5.8%, and in 25 samples below 11.3%, both one-sided at 95%. Pooled over 375 clean samples the bound is 0.80%. The specification's 200 seeds would give 1.5% per case. The reduction trades a weaker per-case bound for coverage of the corners where the margin is smallest, and for a campaign that can actually be run.
+- **Direct counting.** With zero failures in `n` independent seed draws for one case, the one-sided 95% upper bound on that case's failure fraction is `1 − 0.05^(1/n)`. This gives approximately 5.8% for 50 seeds and 11.3% for 25 seeds, compared with 1.5% for the original 200 seeds per case.
+- **Seed reuse.** All ten cases use seeds 1–25 and the five bounding cases also use seeds 26–50. Under the [seeding rule](../target-spec.md#local-mismatch-cases), a seed identifies the same sampled instance across operating points. The 375 observations therefore cover only 50 distinct instances. Outcomes for a given seed can be correlated across cases, so we report no pooled confidence bound.
 - **Extrapolation from the measured spread.** The six pilot samples moved the graded extremum of each measure very little against the matched result for the same tuple on the same stage revision: at most **27.0 ps** of dead-time gap (`ss_p125_v270_i250`, seed 200, HS-off edge, on a 2.2552 ns gap) and at most **1.12 pC** of edge charge (same sample). At the binding tuple the shifts were −13.1 ps on a 1.4997 ns gap and −0.26 pC on 141.2 pC of charge margin. Closing that gap needs a shift about 115× the one measured there, and reaching the charge limit about 540×. Three samples cannot establish a standard deviation, which is why the reduced matrix is sized to estimate one: 50 seeds fix a case's standard deviation to about ±10% and 25 seeds to about ±15% (1σ).
 - **Required reporting.** For every case and each edge direction, report the mean, the sample standard deviation and the worst sample of both the minimum gap and the maximum charge, with the seed, the edge time and the margin expressed in sample standard deviations, alongside the absolute pass/fail count. Averages and sigma fits still cannot offset a failing sample: one sample with overlap or more than 0.25 nC on any edge fails the row.
 - **Adaptive trigger.** If any case's measured standard deviation of either measure exceeds one tenth of that case's margin to its limit, or if the margin of any sample falls below five sample standard deviations, that case is extended to 200 seeds and the result reported before the campaign is called complete.
@@ -79,15 +80,17 @@ Each sample runs from zero to **133.045 µs**: the supply ramp, hold-off, all 12
 
 Sampling follows the hold-off fix, which has landed: [`Rkhq`](../../design/buck_stage.spice) holds the high-side switch off through the ramp, with 0 of 135 tuples crossing threshold with matched devices and 0 of 135 with mismatch seed 1 in the [hold-off screen](../../sim/holdoff/records/20261231-205500-918a4f0.md), and smallest margins of +0.3518 V (HS) and +0.5145 V (LS) across the 29 full-length [reruns](../../sim/pvt-grid/records/20261231-235400-f7ecd9b.md). The campaign runs only on that revision of the stage; the pilot's six samples count no samples towards it.
 
-| Stage | Samples | Instance-hours | Spot at $0.30/h | On demand at $0.714/h |
-|---|---:|---:|---:|---:|
-| Calibration: seeds 1–2 on cases 1–5, plus one matched truncation control | 11 | 2.8 | $0.84 | $1.99 |
-| Remainder of the campaign | 364 | 92.1 | $27.6 | $65.8 |
-| **Total** | **375** | **94.9** | **$28.5** | **$67.8** |
+Calibration runs seeds 1–2 on cases 1–5. These ten samples count toward the 375 required samples. The matched truncation control adds one run to the budget and contributes no mismatch coverage. The remaining 365 samples comprise seeds 3–50 on cases 1–5 and seeds 1–25 on cases 6–10.
 
-Instance-hours use the worst observed full-length job (2089 s) scaled by the window ratio 133.045/305.045 = 0.4361, or 0.2531 h per sample; at the mean observed job (1702.4 s) the campaign is 77.3 instance-hours, $23.2 Spot and $55.2 on demand. If window truncation did not reduce runtime at all the campaign would be 217.6 instance-hours, $65.3 Spot and $155.4 on demand, over the standing allowance — which is why the calibration stage exists.
+| Stage | Seeded samples | Matched controls | Runs | Instance-hours | Spot at $0.30/h | On demand at $0.714/h |
+|---|---:|---:|---:|---:|---:|---:|
+| Calibration | 10 | 1 | 11 | 2.8 | $0.84 | $1.99 |
+| Remainder | 365 | 0 | 365 | 92.4 | $27.71 | $65.96 |
+| Total | 375 | 1 | 376 | 95.2 | $28.55 | $67.94 |
 
-The calibration stage measures the realized per-sample instance time and reruns `ff_p125_v315_i250` matched at the shorter window, which must reproduce that tuple's revised-stage full-length charge maximum, its time and the minimum gaps up to 133.045 µs to the reported precision. If the realized cost puts the campaign above the $100 standing allowance, the estimate goes on [#3][stage] for an operator decision before the remaining samples are submitted.
+The table prices all 376 runs at the worst observed full-length time (2089 s) scaled by the window ratio 133.045/305.045 = 0.4361, or 0.2531 h per run. Totals use unrounded times and costs. At the mean observed time (1702.4 s), the same scaling gives 77.6 instance-hours, $23.27 Spot and $55.37 on demand. If truncation saves no time, 376 runs at 2089 s each would take 218.2 instance-hours and cost $65.46 Spot or $155.78 on demand.
+
+Calibration measures actual runtime. The matched control reruns `ff_p125_v315_i250` at the shorter window and must reproduce that tuple's revised-stage full-length charge maximum, its time and the minimum gaps up to 133.045 µs to the reported precision. If the cost of calibration plus the projected cost of the remaining 365 samples exceeds the $100 standing allowance, post the estimate on [#3][stage] for an operator decision before submitting those samples.
 
 ## What this record does not decide
 
@@ -99,7 +102,7 @@ It does not relax any bound: zero gate overlap and ≤0.25 nC per edge still app
 - [Revised-stage rerun, 29 tuples with fleet job times](../../sim/pvt-grid/records/20261231-235400-f7ecd9b.md) · [jobs](../../sim/pvt-grid/results/20261231-235400-f7ecd9b/attempts.json)
 - [Hold-off defect, fix and re-checks](../../sim/holdoff/records/20261231-205500-918a4f0.md)
 - [Mismatch pilot: six samples, controls, runtime and cost](../../sim/mismatch/records/20261231-190932-a8475d5.md) · [coverage](../../sim/mismatch/results/20261231-190932-a8475d5/coverage.csv)
-- [Case selection, window and cost, regenerated from the files above](../../sim/mismatch/select_cases.py) — `python3 sim/mismatch/select_cases.py` prints every table in this record and `--check` fails if a claim has moved
+- [Case selection, window and cost, regenerated from the files above](../../sim/mismatch/select_cases.py) — `python3 sim/mismatch/select_cases.py` prints the evidence and staged budget. `--check` verifies the selection, window and spend constraints. [Regression tests](../../sim/tests/test_select_cases.py) compare the schedule and seed counts in this record with the selector.
 - [Campaign method and runner](../../sim/mismatch/README.md) · [stage netlist](../../design/buck_stage.spice), SHA-256 `7d33357269bd4bb63afa3dc31b1f58b107847dddd4b252893113b4279094356c`
 
 ## Ratification
