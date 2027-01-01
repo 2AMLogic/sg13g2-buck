@@ -9,7 +9,7 @@ from conftest import SIM_DIR
 from harness import gate_stress, report, runner
 from harness.corners import build_grid, resolve_corners
 from harness.pdk import find_pdk
-from harness.testbench import load
+from harness.testbench import Testbench as Bench, load
 
 SMOKE = SIM_DIR / "smoke"
 TRAN = ["tran 1n 400n 0 1n"]
@@ -75,6 +75,34 @@ def _wrdata(time, *series):
     return "".join(
         " ".join(f"{t!r} {v!r}" for v in (t, *values)) + "\n"
         for t, *values in zip(time, *series))
+
+
+def test_grid_scores_the_hook_device_in_each_deck(fake_pdk, monkeypatch, tmp_path):
+    fragment = tmp_path / "drive.spice"
+    fragment.write_text("Vdrive gate 0 1\n")
+    tb = Bench(directory=tmp_path, name="hook", netlist=fragment, analyses=("tran 1n 2n",))
+    pdk = find_pdk()
+    points = build_grid(resolve_corners(["tt", "ff"]), [27.0], [2.5])
+    cards = []
+
+    def extra_subckts(pdk):
+        card = f"Xhook{len(cards) + 1} 0 gate 0 0 sg13_lv_nmos w=1u l=0.13u"
+        cards.append(card)
+        return [card]
+
+    def fake_run(argv, **_):
+        # One gate voltage and two junction currents for the injected MOSFET.
+        Path(argv[-1]).with_suffix(".wave").write_text(
+            _wrdata([0.0, 2e-9], [1.0, 1.0], [0.0, 0.0], [0.0, 0.0]))
+        return runner.subprocess.CompletedProcess(argv, 0, "", "")
+
+    monkeypatch.setattr(runner.subprocess, "run", fake_run)
+    results = runner.run_grid(tb, pdk, points, tmp_path, extra_subckts=extra_subckts)
+    assert len(cards) == len(points)
+    for card, result in zip(cards, results, strict=True):
+        assert result.status == "ok", result.message
+        assert card in result.deck_path.read_text().splitlines()
+        assert [d["device"] for d in result.stress["devices"]] == [card.split()[0].lower()]
 
 
 def test_truncated_or_nonfinite_waveform_is_not_scored(tmp_path):
