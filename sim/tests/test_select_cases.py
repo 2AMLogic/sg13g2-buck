@@ -1,5 +1,7 @@
 """The sampled case list of DR-0002 must keep matching its evidence and its record."""
 
+import gzip
+import json
 import re
 import sys
 from pathlib import Path
@@ -124,12 +126,109 @@ def test_duplicate_edge_does_not_replace_a_missing_period(evidence, kind):
     assert any("does not repeat" in p for p in select_cases.check(**evidence))
 
 
+@pytest.mark.parametrize("value", [None, float("nan")])
+@pytest.mark.parametrize("field", ["q_c", "dead_time_s", "command_off_s"])
+def test_edge_the_scorer_could_not_measure_is_not_settled(evidence, field, value):
+    """The scorer writes null for a missing time or gap and omits the charge."""
+    edge = evidence["trace"][-1]
+    if field == "q_c" and value is None:
+        del edge[field]
+    else:
+        edge[field] = value
+    assert not select_cases.repeats(evidence["trace"], select_cases.B_STOP_S)
+
+
 @pytest.mark.parametrize("stage", ["grid", "revised"])
-def test_nonfinite_case_measure_is_rejected(evidence, stage):
-    run = evidence[stage]["tt_p27_v300_i100"]
-    run["edges_whole_run"][select_cases.QUIET]["q_max_c"] = float("nan")
-    assert any("tt_p27_v300_i100 has a measure that is not finite" in p
-               for p in select_cases.check(**evidence))
+def test_nonfinite_measure_is_rejected(evidence, stage):
+    """Every field is broken in turn, in both directions, over the run and each phase."""
+    run = evidence[stage]["ff_p125_v315_i250"]
+    slots = []
+    for kind in (select_cases.BINDING, select_cases.QUIET):
+        whole = run["edges_whole_run"][kind]
+        slots += [(whole, f, f"{kind} whole-run {f}")
+                  for f in ("q_max_c", "q_max_at_s", "dead_min_s")]
+        for phase in select_cases.PHASES:
+            edge = run["edges"][f"{kind}/{phase}"]
+            slots += [(edge, f, f"{kind} {phase} {f}")
+                      for f in ("q_max_c", "q_max_time_s", "dead_min_s")]
+            slots.append((edge["dead_min_at"], "time_s", f"{kind} {phase} dead_min_at"))
+    assert len(slots) == 22
+    for holder, field, name in slots:
+        good = holder[field]
+        for bad in (None, float("nan"), float("inf")):
+            holder[field] = bad
+            problems = select_cases.check(**evidence)
+            assert len(problems) == 1, name
+            assert "ff_p125_v315_i250 has a measure that is not finite" in problems[0]
+            assert problems[0].endswith(name)
+        holder[field] = good
+    assert select_cases.check(**evidence) == []
+
+
+def test_nonfinite_pilot_measure_is_rejected(evidence):
+    evidence["pilot"]["tt_p27_v300_i100-s001"]["gap_hl"] = float("nan")
+    assert select_cases.check(**evidence) == [
+        "pilot tt_p27_v300_i100-s001 has a measure that is not finite: gap_hl"]
+
+
+@pytest.mark.parametrize("args", [["--check"], []])
+def test_nonfinite_phase_time_in_the_grid_file_is_refused(monkeypatch, tmp_path, capsys, args):
+    grid = select_cases.load(select_cases.GRID)
+    edge = grid["ff_p125_v315_i250"]["edges"]["ls_off_hs_on/soft_start"]
+    edge["dead_min_at"]["time_s"] = float("nan")
+    copy = tmp_path / "cases.json.gz"
+    with gzip.open(copy, "wt", compresslevel=1) as fh:
+        json.dump(grid, fh)
+    monkeypatch.setattr(select_cases, "GRID", copy)
+    assert select_cases.main(args) == 1
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert "ff_p125_v315_i250 has a measure that is not finite" in err
+
+
+def _with_first(**change):
+    return lambda jobs: [{**jobs[0], **change}, *jobs[1:]]
+
+
+@pytest.mark.parametrize("args", [["--check"], []])
+@pytest.mark.parametrize("change,message", [
+    (lambda jobs: [jobs[1]], "tt_m40_v270_i0 has 0 jobs"),
+    (lambda jobs: [], "has 0 jobs"),
+    (lambda jobs: [*jobs, jobs[0]], "tt_m40_v270_i0 has 2 jobs"),
+    (lambda jobs: [jobs[1], *jobs[1:]], "tt_m40_v270_i100 has 2 jobs"),
+    (lambda jobs: [*jobs, {**jobs[0], "case": "sf_p27_v270_i0"}], "which was not rerun"),
+    (_with_first(elapsed_s=float("nan")), "no valid run time"),
+    (_with_first(elapsed_s=float("inf")), "no valid run time"),
+    (_with_first(elapsed_s=None), "no valid run time"),
+    (_with_first(elapsed_s=0), "no valid run time"),
+    (_with_first(elapsed_s=-1711), "no valid run time"),
+    (_with_first(state="failed"), "did not succeed"),
+    (_with_first(exit_code=1), "did not succeed"),
+])
+def test_invalid_timing_gives_no_spending_advice(monkeypatch, tmp_path, capsys,
+                                                 change, message, args):
+    """One real 1,486 s job priced the full rerun at $92.93, under the allowance."""
+    jobs = json.loads(select_cases.RERUN_JOBS.read_text())
+    copy = tmp_path / "attempts.json"
+    copy.write_text(json.dumps(change(jobs)))
+    monkeypatch.setattr(select_cases, "RERUN_JOBS", copy)
+    assert select_cases.main(args) == 1
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert "cannot price the campaign" in err and message in err
+
+
+def test_timing_basis_is_the_whole_rerun(monkeypatch, tmp_path):
+    """Trimming the case data and the job list together is caught too."""
+    assert len(select_cases.job_times()) == select_cases.TIMED_RERUNS == 29
+    jobs = json.loads(select_cases.RERUN_JOBS.read_text())[:1]
+    for name, path, opener in (("RERUN_JOBS", "attempts.json", open),
+                               ("RERUN", "cases.json.gz", gzip.open)):
+        with opener(tmp_path / path, "wt") as fh:
+            json.dump(jobs if name == "RERUN_JOBS" else {jobs[0]["case"]: {}}, fh)
+        monkeypatch.setattr(select_cases, name, tmp_path / path)
+    with pytest.raises(select_cases.EvidenceError, match="expected 29 rerun tuples, found 1"):
+        select_cases.cost()
 
 
 def test_record_matches_the_selection():

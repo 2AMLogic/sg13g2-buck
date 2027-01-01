@@ -13,6 +13,7 @@ import math
 import statistics
 import sys
 import tarfile
+from collections import Counter
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -52,9 +53,20 @@ SPOT_USD_H = 0.30            # assumed Spot planning rate
 ONDEMAND_USD_H = 0.714       # pinned c7i.4xlarge us-east-1 reference
 BUDGET_USD = 100.0           # standing allowance for the whole repository
 APPROVED_RERUNS = 102        # full-length matched reruns the operator approved on #3
+TIMED_RERUNS = 29            # revised-stage fleet jobs whose run times set every price
 CORNERS = ("tt", "ff", "ss", "fs", "sf")
 BINDING = "ls_off_hs_on"     # the only edge direction with material charge
 QUIET = "hs_off_ls_on"
+PHASES = ("soft_start", "after_soft_start")
+
+
+class EvidenceError(Exception):
+    """Committed evidence is too incomplete or invalid to draw a conclusion from."""
+
+
+def finite(value):
+    """True for a real measurement. The scorer writes null for one it could not take."""
+    return isinstance(value, (int, float)) and math.isfinite(value)
 
 
 def graded_edges(stop_s):
@@ -78,15 +90,17 @@ def settled_spread(edges, stop_s, periods=SETTLED_PERIODS):
     """{direction: (charge spread, gap spread)} over the last periods before a stop.
 
     A direction maps to None unless every period holds exactly one edge with a
-    finite charge and gap. Python's min() and max() can skip a NaN.
+    finite charge and gap. Python's min() and max() can skip a NaN. The scorer
+    leaves out the charge, or writes a null time or gap, for an incomplete edge.
     """
     start, end = settled_from(stop_s, periods), stop_s - TAIL_S
     out = {}
     for kind in (BINDING, QUIET):
-        last = [e for e in edges if e["kind"] == kind and start <= e["command_off_s"] < end]
+        last = [e for e in edges if e["kind"] == kind and finite(e["command_off_s"])
+                and start <= e["command_off_s"] < end]
         slots = sorted(int((e["command_off_s"] - start) // PERIOD_S) for e in last)
-        q, gap = [e["q_c"] for e in last], [e["dead_time_s"] for e in last]
-        whole = slots == list(range(periods)) and all(map(math.isfinite, q + gap))
+        q, gap = [e.get("q_c") for e in last], [e.get("dead_time_s") for e in last]
+        whole = slots == list(range(periods)) and all(map(finite, q + gap))
         out[kind] = (max(q) - min(q), max(gap) - min(gap)) if whole else None
     return out
 
@@ -116,9 +130,33 @@ def measures(run):
 
 def gap_minimum(run, kind):
     """(shortest whole-run gap, its time) for one direction, over both phases."""
-    phases = [run["edges"][f"{kind}/{p}"] for p in ("soft_start", "after_soft_start")]
+    phases = [run["edges"][f"{kind}/{p}"] for p in PHASES]
     low = min(phases, key=lambda e: e["dead_min_s"])
     return low["dead_min_s"], low["dead_min_at"]["time_s"]
+
+
+def unmeasured(grid, revised, pilot):
+    """Name every charge, gap or edge time DR-0002 relies on that is not finite.
+
+    Comparing NaN with a limit is always false, so one would pass every check.
+    """
+    problems = []
+    for stage, runs in (("matched", grid), ("revised-stage", revised)):
+        for case, run in runs.items():
+            for kind in (BINDING, QUIET):
+                whole = run["edges_whole_run"][kind]
+                fields = {f"whole-run {f}": whole.get(f)
+                          for f in ("q_max_c", "q_max_at_s", "dead_min_s")}
+                for phase in PHASES:
+                    edge = run["edges"][f"{kind}/{phase}"]
+                    fields.update({f"{phase} {f}": edge.get(f)
+                                   for f in ("q_max_c", "q_max_time_s", "dead_min_s")})
+                    fields[f"{phase} dead_min_at"] = (edge.get("dead_min_at") or {}).get("time_s")
+                problems += [f"{stage} {case} has a measure that is not finite: {kind} {f}"
+                             for f, value in fields.items() if not finite(value)]
+    problems += [f"pilot {name} has a measure that is not finite: {f}"
+                 for name, v in pilot.items() for f, value in v.items() if not finite(value)]
+    return problems
 
 
 def pilot_samples():
@@ -162,9 +200,33 @@ def price(runs, full_s, stop_s=STOP_S):
     return hours, hours * SPOT_USD_H, hours * ONDEMAND_USD_H
 
 
+def job_times():
+    """Run time of each revised-stage rerun job, which every price is scaled from.
+
+    Raises EvidenceError unless each rerun tuple has exactly one successful, timed job.
+    """
+    jobs, tuples = json.loads(RERUN_JOBS.read_text()), set(load(RERUN))
+    counts = Counter(j.get("case") for j in jobs)
+    problems = []
+    if len(tuples) != TIMED_RERUNS:
+        problems.append(f"expected {TIMED_RERUNS} rerun tuples, found {len(tuples)}")
+    problems += [f"{t} has {counts[t]} jobs, expected one"
+                 for t in sorted(tuples) if counts[t] != 1]
+    problems += [f"job for {t}, which was not rerun" for t in counts if t not in tuples]
+    for j in jobs:
+        if j.get("state") != "done" or j.get("exit_code") != 0:
+            problems.append(f"the job for {j.get('case')} did not succeed")
+        if not finite(j.get("elapsed_s")) or j["elapsed_s"] <= 0:
+            problems.append(f"the job for {j.get('case')} has no valid run time: "
+                            f"{j.get('elapsed_s')}")
+    if problems:
+        raise EvidenceError("cannot price the campaign: " + "; ".join(problems))
+    return [j["elapsed_s"] for j in jobs]
+
+
 def cost():
     """Price every transient, including the matched calibration control."""
-    elapsed = [j["elapsed_s"] for j in json.loads(RERUN_JOBS.read_text())]
+    elapsed = job_times()
     ratio = STOP_S / B_STOP_S
     samples = sum(SEEDS.values())
     controls = 1  # Matched truncation check, outside the seeded work list.
@@ -351,19 +413,16 @@ def report(grid, revised, pilot, trace, out):
 
 def check(grid, revised, pilot, trace):
     """Fail if any claim DR-0002 rests on has moved."""
+    problems = unmeasured(grid, revised, pilot)
+    if problems:
+        return problems  # No comparison below means anything without the measures.
     kept = list(BOUNDING) + list(SENSITIVITY)
-    problems = []
     m = {k: measures(v) for k, v in grid.items()}
     if len(m) != 135:
         problems.append(f"expected 135 matched tuples, found {len(m)}")
     for t in kept:
         if t not in m:
             problems.append(f"sampled tuple {t} is not in the matched grid")
-
-    for stage, runs in (("matched", m), ("pilot", pilot),
-                        ("revised-stage", {k: measures(r) for k, r in revised.items()})):
-        problems += [f"{stage} {k} has a measure that is not finite"
-                     for k, v in runs.items() if not all(map(math.isfinite, v.values()))]
 
     keep = [v for k, v in m.items() if k in kept]
     drop = [v for k, v in m.items() if k not in kept]
@@ -449,13 +508,18 @@ def main(argv=None):
     revised = {**load(RERUN), **load(HOLDOFF)}
     revised = {k: v for k, v in revised.items() if k in SEEDS}
     pilot, trace = pilot_samples(), load_trace()
+    problems = []
+    try:
+        problems += (check(grid, revised, pilot, trace) if args.check
+                     else unmeasured(grid, revised, pilot))
+        c = cost()  # Refuses an invalid timing basis before anything is printed.
+    except EvidenceError as e:
+        problems.append(str(e))
+    for p in problems:
+        print(f"FAIL: {p}", file=sys.stderr)
+    if problems:
+        return 1
     if args.check:
-        problems = check(grid, revised, pilot, trace)
-        for p in problems:
-            print(f"FAIL: {p}", file=sys.stderr)
-        if problems:
-            return 1
-        c = cost()
         print(f"OK: {len(grid)} matched tuples, {len(SEEDS)} sampled cases, "
               f"{c['samples']} seeded samples + {c['controls']} matched control "
               f"= {c['runs']} runs, ${c['rows']['worst job'][3]:,.2f} on demand, or "
