@@ -1,7 +1,11 @@
 """Milestone C must never credit a matched, repeated or incomplete sample."""
 
+import copy
+import csv
 import difflib
+import gzip
 import hashlib
+import io
 import json
 import sys
 from pathlib import Path
@@ -180,7 +184,8 @@ def test_reconcile_all_seeds_and_refuse_duplicates(tmp_path, fake_pdk):
     assert len(table) == 10 and sum(r["failures"] for r in table) == 375
     assert [r["tuple"] for r in table] == list(grid.dr2.SEEDS)
     row = next(r for r in table if r["tuple"] == NOMINAL)
-    assert (row["seeds"], row["ran"], row["failed_runs"], row["missing"], row["failures"]) == (25, 1, 1, 24, 25)
+    assert (row["seeds"], row["ran"], row["failed"], row["missing"], row["failures"]) == (25, 1, 1, 24, 25)
+    assert row["missing_seeds"] == "1 3-25"
     assert row["failed_seeds"] == "2:charge" and row["baseline"] == "yes"
     assert next(r for r in table if r["tuple"] == "fs_p125_v315_i250")["baseline"] == "missing"
     assert matched == {}
@@ -220,7 +225,7 @@ def test_reconcile_all_seeds_and_refuse_duplicates(tmp_path, fake_pdk):
     assert report.verdict(by_tuple[NOMINAL][2]) == ("no_edge_rows", f"at {full * 1e6:g} us")
 
 
-def test_control_run_is_reconciled_against_its_own_deck(tmp_path, fake_pdk):
+def test_control_run_is_reconciled_against_its_own_deck(tmp_path, fake_pdk, monkeypatch):
     case = grid.control_case("ff_p125_v315_i250", STOP)
     deck = grid.write_deck(case, tmp_path)
     model = controls()
@@ -231,9 +236,11 @@ def test_control_run_is_reconciled_against_its_own_deck(tmp_path, fake_pdk):
     run["stress"] = {dev: {"status": "unqualified"} for dev in run["device_order"]}
     deck.with_suffix(".json").write_text(json.dumps(run))
     _, matched = report.samples(model, [tmp_path])
-    assert set(matched) == {"ff_p125_v315_i250"}
-    report.BASELINES["ff_p125_v315_i250"] = {"edges_whole_run": run["edges_whole_run"]}
-    assert report.check_control("ff_p125_v315_i250", STOP, matched["ff_p125_v315_i250"][1],
+    # 173.045e-6 and 173.045 * 1e-6 differ in the last bit and are one ladder step.
+    assert set(matched) == {report.CONTROL} and report.CONTROL == ("ff_p125_v315_i250", pytest.approx(STOP))
+    assert case["stop_s"] != report.CONTROL[1]
+    monkeypatch.setitem(report.BASELINES, "ff_p125_v315_i250", {"edges_whole_run": run["edges_whole_run"]})
+    assert report.check_control("ff_p125_v315_i250", STOP, matched[report.CONTROL],
                                 report.BASELINES["ff_p125_v315_i250"])[0] == "control_pass"
     seeded = grid.write_deck(grid.mismatch_case("ff_p125_v315_i250", 1, STOP), tmp_path).read_bytes()
     deck.write_bytes(seeded)  # a seeded deck under the control's name, hash updated to match
@@ -255,16 +262,21 @@ def test_case_statistics_and_adaptive_trigger():
     wide = runs([1.50e-9, 1.55e-9, 1.60e-9, 1.40e-9, 1.45e-9], [1e-10] * 5)
     row = report.case_row(NOMINAL, wide, True)
     tag = "gap_lh"
-    assert (row["passed"], row["failures"], row["missing"]) == (5, 20, 20)
+    assert (row["passed"], row["failures"], row["missing"], row["extension"]) == (5, 20, 20, "")
     assert row[f"{tag}_mean"] == pytest.approx(1.5e-9) and row[f"{tag}_sd"] == pytest.approx(0.0791e-9, rel=1e-3)
     assert (row[f"{tag}_worst"], row[f"{tag}_worst_seed"]) == (1.40e-9, 4)
     assert row[f"{tag}_sigma"] == pytest.approx(1.5e-9 / 0.0791e-9, rel=1e-3) and row[f"{tag}_extend"] == 0
     tight = runs([1.50e-9, 1.55e-9, 1.60e-9, 1.40e-9, 1.499e-9], [1e-10] * 4 + [2.4e-10])
     row = report.case_row(NOMINAL, tight, True)
     assert row["q_lh_worst_seed"] == 5 and row["q_lh_extend"] == 1  # 240 pC: worst inside 5 sd
+    assert (row["seeds"], row["missing"], row["extension"]) == (200, 195, "outstanding")
+    assert row["extension_triggers"] == "q_lh" and row["missing_seeds"] == "6-200"
     same = runs([1.5e-9] * 3, [1e-10] * 3)
     row = report.case_row(NOMINAL, same, True)
     assert (row[f"{tag}_sd"], row[f"{tag}_sigma"], row[f"{tag}_extend"]) == (0, None, "zero_spread")
+    assert row[f"{tag}_margin"] == row[f"{tag}_worst_margin"] == pytest.approx(1.5e-9)
+    assert row["q_lh_margin"] == row["q_lh_worst_margin"] == pytest.approx(1.5e-10)
+    assert (row["control_repeat"], row["extension"]) == ("required", "")
     one = runs([1.5e-9], [1e-10])
     row = report.case_row(NOMINAL, one, True)
     assert (row[f"{tag}_sd"], row[f"{tag}_sigma"], row[f"{tag}_extend"]) == (None, None, 0)
@@ -357,3 +369,276 @@ def test_sampled_runs_are_graded_per_edge():
         {k: edge[k] for k in grid.EDGE_ROWS}, {"kind": "hs_off_ls_on", "command_off_s": None,
                                                "q_c": None, "dead_time_s": None,
                                                "gates_settled": None, "status": None}]
+
+
+def measured_run(stop_s=STOP, q=1e-10, gap=1.5e-9, overlap=0.0):
+    """A repeating run whose LS-off charge maximum and shortest gap sit on different edges."""
+    rows = repeating(stop_s)
+    rows[0] = {**rows[0], "q_c": q, "dead_time_s": gap + 1e-12}
+    rows.insert(1, {"kind": "ls_off_hs_on", "command_off_s": 11e-6, "q_c": q - 1e-12, "dead_time_s": gap})
+    for e in rows:
+        if e["kind"] == "ls_off_hs_on" and e["command_off_s"] > 12e-6:
+            e.update(q_c=q - 2e-12, dead_time_s=gap + 2e-12)
+    rows[2].update(q_c=q * 1e-5, dead_time_s=gap + 0.1e-9)
+    run = evidence(stop_s, rows)
+    run["edges_whole_run"]["ls_off_hs_on"].update(q_max_c=q, q_max_at_s=10e-6, dead_min_s=gap,
+                                                  overlap_max_s=overlap, overlap_max_at_s=12.5e-6)
+    run["edges_whole_run"]["hs_off_ls_on"].update(q_max_c=q * 1e-5, q_max_at_s=10.2e-6,
+                                                  dead_min_s=gap + 0.1e-9)
+    return run
+
+
+class Campaign:
+    """A synthetic campaign on disk, reconciled through the report's command line."""
+
+    def __init__(self, tmp_path, monkeypatch, capsys):
+        self.root, self.capsys, self.decks = tmp_path / "runs", capsys, {}
+        self.root.mkdir()
+        self.out = {name: tmp_path / name for name in ("samples.csv", "report.json")}
+        self.model = controls()
+        self.control = tmp_path / "control.json"
+        self.control.write_text(json.dumps(self.model))
+        records = tmp_path / "results"
+        records.mkdir()
+        monkeypatch.setattr(report, "RECORDS", records)
+        monkeypatch.setattr(report, "BASELINES", dict.fromkeys(grid.dr2.SEEDS, measured_run()))
+
+    def write(self, name, seed, run, stop_s=STOP):
+        """One seeded sample, or the matched control when ``seed`` is None."""
+        key = name, seed is None, stop_s
+        if key not in self.decks:
+            case = grid.control_case(name, stop_s) if seed is None else grid.mismatch_case(name, 1, stop_s)
+            deck = grid.write_deck(case, self.root)
+            self.decks[key] = deck.read_bytes(), [d.name for d in grid.gate_stress.devices(deck.read_text())]
+            deck.unlink()
+        contents, order = self.decks[key]
+        case = grid.control_case(name, stop_s) if seed is None else grid.mismatch_case(name, seed, stop_s)
+        corner = grid.CORNERS[case["corner"]]
+        contents = contents.replace(b".options seed=1\n", f".options seed={seed}\n".encode())
+        run = {**run, **{k: self.model[k] for k in ("ngspice", "osdi_sha256", "pdk_version")},
+               "case": case, "deck_sha256": hashlib.sha256(contents).hexdigest(), "device_order": order,
+               "sections": list((corner if seed is None else grid.mos_mismatch(corner)).sections)}
+        if "stress" in run:
+            run["stress"] = {dev: {"status": "unqualified"} for dev in order}
+        path = self.root / f"{case['id']}-{stop_s * 1e6:.0f}" / f"{case['id']}.json"
+        path.parent.mkdir(exist_ok=True)
+        path.with_suffix(".spice").write_bytes(contents)
+        path.write_text(json.dumps(run))
+        return path
+
+    def sample(self, name, seed, **measures):
+        # Every seed differs a little, so no case has zero spread.
+        return self.write(name, seed, measured_run(**{"q": 1e-10 + seed * 1e-15, "gap": 1.5e-9 + seed * 1e-15,
+                                                      **measures}))
+
+    def fill(self):
+        self.write(*report.CONTROL[:1], None, measured_run())
+        for name, seeds in grid.dr2.SEEDS.items():
+            for seed in range(1, seeds + 1):
+                self.sample(name, seed)
+        return self
+
+    def report(self, *options, root=None):
+        self.capsys.readouterr()
+        for path in self.out.values():
+            if path.name == "samples.csv":
+                path.unlink(missing_ok=True)
+        code = report.main([str(self.control), str(root or self.root), "--samples", str(self.out["samples.csv"]),
+                            "--json", str(self.out["report.json"]), *map(str, options)])
+        text = self.capsys.readouterr()
+        self.table = {row["tuple"]: row for row in csv.DictReader(io.StringIO(text.out))}
+        self.runs = list(csv.DictReader(self.out["samples.csv"].open()))
+        self.json = json.loads(self.out["report.json"].read_text())
+        assert bool(self.json["blockers"]) == bool(code) and len(self.table) == 10
+        assert text.err.splitlines()[1:] == self.json["blockers"]
+        return code
+
+    def forget(self):
+        self.out["report.json"].unlink()
+
+
+@pytest.fixture
+def campaign(tmp_path, fake_pdk, monkeypatch, capsys):
+    return Campaign(tmp_path, monkeypatch, capsys)
+
+
+def test_cli_reconciles_the_required_seeds_by_number(campaign):
+    assert campaign.fill().report() == 0
+    assert campaign.json["counts"] == {"seeds": 375, "ran": 375, "passed": 375, "failed": 0, "pending": 0,
+                                       "missing": 0, "failures": 0, "extra": 0}
+    assert len(campaign.runs) == 375 and campaign.json["extensions"] == {}
+    # Extra passing seeds replace neither a failed required seed nor an absent one.
+    extra = campaign.sample(NOMINAL, 26)
+    assert campaign.report() == 0 and campaign.table[NOMINAL]["extra_seeds"] == "26"
+    first = campaign.sample(NOMINAL, 1, overlap=1e-12)
+    assert campaign.report() == 1
+    row = campaign.table[NOMINAL]
+    assert [row[k] for k in ("seeds", "ran", "passed", "failed", "pending", "missing", "failures", "extra")] == [
+        "25", "25", "24", "1", "0", "0", "1", "1"]
+    assert row["failed_seeds"] == "1:overlap"
+    assert (float(row["worst_overlap_s"]), row["worst_overlap_seed"], row["worst_overlap_edge"],
+            float(row["worst_overlap_at_s"])) == (1e-12, "1", "lh", 12.5e-6)
+    first.unlink()
+    assert campaign.report() == 1
+    row = campaign.table[NOMINAL]
+    assert (row["missing"], row["missing_seeds"], row["failures"], row["passed"]) == ("1", "1", "1", "24")
+    # A failing edge beyond the required seeds still fails the campaign.
+    campaign.sample(NOMINAL, 1)
+    extra.unlink()
+    campaign.sample(NOMINAL, 30, overlap=1e-12)
+    assert campaign.report() == 1
+    row = campaign.table[NOMINAL]
+    assert (row["failures"], row["extra_failed_seeds"], row["worst_overlap_seed"]) == ("0", "30:overlap", "30")
+
+
+def test_cli_keeps_a_sample_that_needs_a_longer_window_apart_from_failures(campaign):
+    campaign.fill()
+    short = measured_run()
+    short["edge_rows"].pop()
+    campaign.write(NOMINAL, 3, short)
+    assert campaign.report() == 1
+    row = campaign.table[NOMINAL]
+    assert [row[k] for k in ("passed", "failed", "pending", "missing", "failures")] == ["24", "0", "1", "0", "1"]
+    campaign.write(NOMINAL, 3, measured_run(NEXT, q=1.001e-10), NEXT)
+    assert campaign.report() == 0 and len(campaign.runs) == 376
+
+
+def test_cli_requires_every_seed_an_extension_adds(campaign, tmp_path):
+    campaign.fill()
+    campaign.sample(NOMINAL, 7, q=245e-12)
+    assert campaign.report() == 1
+    row = campaign.table[NOMINAL]
+    assert (row["seeds"], row["missing"], row["missing_seeds"], row["extension"], row["extension_triggers"]) == (
+        "200", "175", "26-200", "outstanding", "q_lh")
+    assert campaign.json["extensions"] == {
+        NOMINAL: {"status": "outstanding", "seeds": 200, "triggers": ["q_lh"]}}
+    # The obligation outlives the statistics that raised it: in the report being
+    # replaced, in one passed explicitly and in one retained as evidence.
+    campaign.sample(NOMINAL, 7)
+    fired = tmp_path / "fired.json"
+    fired.write_bytes(campaign.out["report.json"].read_bytes())
+    for options in ((), ("--prior", fired)):
+        assert campaign.report(*options) == 1
+        assert campaign.table[NOMINAL]["missing"] == "175" and campaign.table[NOMINAL]["q_lh_extend"] == "0"
+        campaign.forget()
+    assert campaign.report() == 0
+    campaign.forget()
+    (report.RECORDS / "first").mkdir()
+    fired.rename(report.RECORDS / "first" / "report.json")
+    assert campaign.report() == 1 and campaign.table[NOMINAL]["missing"] == "175"
+    for seed in range(26, 200):
+        campaign.sample(NOMINAL, seed)
+    assert campaign.report() == 1 and campaign.table[NOMINAL]["missing_seeds"] == "200"
+    campaign.sample(NOMINAL, 200)
+    assert campaign.report() == 0
+    row = campaign.table[NOMINAL]
+    assert (row["passed"], row["missing"], row["extra"], row["extension"]) == ("200", "0", "0", "fulfilled")
+
+
+def test_later_samples_cannot_dilute_a_trigger():
+    runs = {seed: {STOP: measured_run(q=1e-10 + seed * 1e-15)} for seed in range(1, 26)}
+    runs[7] = {STOP: measured_run(q=185e-12)}
+    fired = report.case_row(NOMINAL, runs, True)
+    assert fired["q_lh_extend"] == 1 and fired["missing"] == 175
+    runs.update({seed: {STOP: measured_run(q=1e-10 + seed * 1e-15)} for seed in range(26, 201)})
+    row = report.case_row(NOMINAL, runs, True)
+    assert row["q_lh_extend"] == 0  # over all 200 the spread no longer crosses the trigger
+    assert (row["seeds"], row["missing"], row["extension"]) == (200, 0, "fulfilled")
+
+
+def test_earlier_report_must_be_one_of_this_campaign(tmp_path):
+    path = tmp_path / "old.json"
+    for text in ('{"triggers": []}', '{"extensions": {"tt_p27_v270_i0": {"triggers": ["q_lh"]}}}'):
+        path.write_text(text)
+        with pytest.raises(ValueError, match="not a report"):
+            report.earlier_triggers([path])
+
+
+def test_cli_requires_the_truncation_control_and_every_baseline(campaign, monkeypatch):
+    campaign.fill()
+    name, stop_s = report.CONTROL
+    required = campaign.write(name, None, measured_run())
+    required.unlink()
+    for other in ((), (NOMINAL, STOP), (name, grid.dr2.B_STOP_S)):
+        if other:
+            path = campaign.write(other[0], None, measured_run(other[1]), other[1])
+        assert campaign.report() == 1
+        assert campaign.json["blockers"] == [f"control {name} at 173.045 us: missing"]
+        assert [c["status"] for c in campaign.json["controls"]] == ["control_pass"] * bool(other)
+        if other:
+            path.unlink()
+    campaign.write(name, None, measured_run(q=1.001e-10))
+    assert campaign.report() == 1 and campaign.json["controls"][0]["status"] == "control_drift"
+    campaign.write(name, None, measured_run())
+    assert campaign.report() == 0
+    monkeypatch.delitem(report.BASELINES, "fs_p125_v315_i250")
+    assert campaign.report() == 1
+    assert campaign.json["blockers"] == ["fs_p125_v315_i250: no revised-stage baseline"]
+
+
+def test_cli_reports_failed_attempts_and_empty_collections(campaign, tmp_path):
+    """What grid.py leaves after a timeout has no edges, stress or duration at all."""
+    timeout = {"ngspice_exit": "timeout", "ngspice_s": 3000.0, "total_s": 3000.1,
+               "failed": "FileNotFoundError: no waveform"}
+    campaign.write(NOMINAL, 1, timeout)
+    campaign.write(NOMINAL, 2, {**timeout, "ngspice_exit": 1, "aborted_at_s": 24e-6})
+    campaign.write(report.CONTROL[0], None, timeout)
+    assert campaign.report() == 1
+    row = campaign.table[NOMINAL]
+    assert (row["failed"], row["missing"], row["failed_seeds"]) == ("2", "23", "1:run_failed 2:nonconverged")
+    assert row["worst_q_c"] == row["gap_lh_mean"] == ""
+    assert [(r["run_grade"], r["gap_lh_s"], r["q_lh_c"], r["edges"]) for r in campaign.runs] == [
+        ("run_failed", "", "", ""), ("nonconverged", "", "", "")]
+    assert campaign.runs[0]["failed"] == timeout["failed"] and campaign.runs[1]["aborted_at_s"] == "2.4e-05"
+    assert campaign.json["runs"][0]["gap_lh_s"] is None
+    control_row, = campaign.json["controls"]
+    assert control_row["status"] == "run_failed" and control_row["measures"]["ls_off_hs_on"]["q"] is None
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    assert campaign.report(root=empty) == 1
+    assert campaign.runs == [] and campaign.json["counts"]["missing"] == 375
+    assert campaign.out["samples.csv"].read_text() == ",".join(report.RUN_FIELDS) + "\n"
+
+
+def test_cli_zero_spread_needs_a_repeated_live_control(campaign, tmp_path):
+    campaign.fill()
+    for seed in range(1, 26):
+        campaign.sample(NOMINAL, seed, gap=1.5e-9)
+    assert campaign.report() == 1
+    row = campaign.table[NOMINAL]
+    assert (row["control_repeat"], row["extension"], row["gap_lh_extend"]) == ("required", "", "zero_spread")
+    assert float(row["gap_lh_margin"]) == float(row["gap_lh_worst_margin"]) == 1.5e-9
+    assert campaign.json["blockers"] == [f"{NOMINAL}: zero spread, repeat the live-model control"]
+    with pytest.raises(ValueError, match="is the first one"):
+        campaign.report("--repeat-control", campaign.control)
+    again = tmp_path / "again.json"
+    again.write_text(json.dumps({**campaign.model, "ngspice": "ngspice-48"}))
+    with pytest.raises(ValueError, match="toolchain differs"):
+        campaign.report("--repeat-control", again)
+    again.write_text(json.dumps(campaign.model))
+    assert campaign.report("--repeat-control", again) == 0
+    assert campaign.table[NOMINAL]["control_repeat"] == "done"
+
+
+def test_each_extremum_carries_its_own_edge_and_failures_stay_visible():
+    record = report.HERE / "results/20260101-200226-1bb8be6/samples/ff_p125_v315_i250-s001.json.gz"
+    run = json.loads(gzip.decompress(record.read_bytes()))
+    found = report.measures(run)
+    assert found["ls_off_hs_on"]["gap_at_s"] == pytest.approx(120.4981e-6)
+    assert found["ls_off_hs_on"]["q_at_s"] == pytest.approx(94.4981e-6)
+    for kind in report.KINDS:
+        assert (found[kind]["gap"], found[kind]["gap_at_s"]) == grid.dr2.gap_minimum(run, kind)
+    # A failed sample stays in the worst case and the spread; a pending one only in the former.
+    runs = {seed: {STOP: measured_run(q=1e-10 + seed * 1e-15)} for seed in range(1, 6)}
+    runs[3] = {STOP: measured_run(q=0.26e-9)}
+    row = report.case_row(NOMINAL, runs, True)
+    assert row["failed_seeds"] == "3:charge"
+    assert (row["worst_q_c"], row["worst_q_seed"], row["worst_q_edge"], row["worst_q_at_s"]) == (
+        0.26e-9, 3, "lh", 10e-6)
+    assert (row["q_lh_worst"], row["q_lh_worst_seed"], row["gap_lh_worst_at_s"]) == (0.26e-9, 3, 11e-6)
+    assert row["q_lh_worst_margin"] == pytest.approx(-0.01e-9) and row["extension_triggers"] == "q_lh"
+    pending = copy.deepcopy(runs[3][STOP])
+    pending["edge_rows"].pop()
+    pending["edges_whole_run"]["ls_off_hs_on"]["q_max_c"] = 0.2e-9
+    row = report.case_row(NOMINAL, {**runs, 3: {STOP: pending}}, True)
+    assert (row["worst_q_seed"], row["q_lh_worst_seed"], row["pending"], row["failed"]) == (3, 5, 1, 0)
