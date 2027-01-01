@@ -1,6 +1,6 @@
 # SG13G2 synchronous buck target specification
 
-This macro supplies a 1.20 V core from a regulated 3.0 V rail, using on-chip switches and off-chip L/C. DR-0001 ratifies **the VIN design envelope and the source-supported VGS checks only**, on merge of the pull request that carries it. Everything else here remains proposed. A design target specifies what a future implementation must pass. The converter has no measured operating range or performance yet. [Decision and bench evidence](decision-records/DR-0001-target-spec.md)
+This macro supplies a 1.20 V core from a regulated 3.0 V rail, using on-chip switches and off-chip L/C. DR-0001 ratifies **the VIN design envelope and the source-supported VGS checks only**, on merge of the pull request that carries it. DR-0002 ratifies **the case list, capture window and sample counts of the [open-loop dead-time mismatch cases](#local-mismatch-cases), with their accounting, reporting and spend gate**, on merge of the pull request that carries it. Everything else here remains proposed, including the dead time and shoot-through row. A design target specifies what a future implementation must pass. The converter has no measured operating range or performance yet. [DR-0001: decision and bench evidence](decision-records/DR-0001-target-spec.md) · [DR-0002: mismatch sampling](decision-records/DR-0002-mismatch-sampling.md)
 
 ## Input and drive
 
@@ -17,9 +17,9 @@ Use a high-side HV PMOS with source and well at local VIN and a low-side HV NMOS
 
 ## Local mismatch cases
 
-The PVT grid can run with every device matched to its neighbour. It then misses reference and divider error in VOUT, and skew between the two gate drivers in dead time. Those two rows are statistical and need the cases below **in addition to** the deterministic grid. Like the rows they grade, these rules are proposed. The only mismatch result so far is a six-sample pilot on a superseded stage revision, which counts no samples.
+The PVT grid can run with every device matched to its neighbour. It then misses reference and divider error in VOUT, and skew between the two gate drivers in dead time. Those two rows are statistical and need the cases below **in addition to** the deterministic grid. Like the rows they grade, these rules are proposed, apart from the open-loop protocol that DR-0002 ratifies. The only mismatch result so far is a six-sample pilot on a superseded stage revision, which counts no samples.
 
-The case list, window and seed counts shown below for open-loop dead time apply only upon ratification of [DR-0002](decision-records/DR-0002-mismatch-sampling.md). Until then the requirement remains 200 seeds at each of the 135 PVT/load tuples through the settled window (27,000 samples), and no open-loop mismatch run may start.
+[DR-0002](decision-records/DR-0002-mismatch-sampling.md) sets the case list, window and seed counts below for open-loop dead time. On merge of the pull request that carries it, they replace the earlier proposal of 200 seeds at each of the 135 PVT/load tuples through the settled window (27,000 samples). No open-loop mismatch run may start before that merge.
 
 | Row | Owner | Cases | Samples per case | Pass rule |
 |---|---|---|---:|---|

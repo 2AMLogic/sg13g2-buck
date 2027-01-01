@@ -29,7 +29,7 @@ PILOT = SIM / "mismatch/results/20261231-190932-a8475d5/pilot.tar.gz"
 TRACE = SIM / "nominal-switching/corners/20261231-101659-96db7d9/tt_27c_3.00v.edges.csv"
 
 # DR-0002 decision constants.
-STOP_S = 173.045e-6          # proposed per-sample stop time
+STOP_S = 173.045e-6          # per-sample stop time
 B_STOP_S = 305.045e-6        # milestone B's stop time
 T_EN_S = 3e-6                # first command pulse; graded periods start here
 SOFT_S = 120e-6              # commanded soft start, so it ends at T_EN + SOFT_S
@@ -55,6 +55,9 @@ BUDGET_USD = 100.0           # standing allowance for the whole repository
 APPROVED_RERUNS = 102        # full-length matched reruns the operator approved on #3
 TIMED_RERUNS = 29            # revised-stage fleet jobs whose run times set every price
 CORNERS = ("tt", "ff", "ss", "fs", "sf")
+TUPLES = {f"{corner}_{temp}_{vin}_{load}" for corner in CORNERS
+          for temp in ("m40", "p27", "p125") for vin in ("v270", "v300", "v315")
+          for load in ("i0", "i100", "i250")}
 BINDING = "ls_off_hs_on"     # the only edge direction with material charge
 QUIET = "hs_off_ls_on"
 PHASES = ("soft_start", "after_soft_start")
@@ -135,12 +138,14 @@ def gap_minimum(run, kind):
     return low["dead_min_s"], low["dead_min_at"]["time_s"]
 
 
-def unmeasured(grid, revised, pilot):
-    """Name every charge, gap or edge time DR-0002 relies on that is not finite.
+def incomplete(grid, revised, pilot):
+    """Name every matched tuple, charge, gap or edge time DR-0002 relies on that is unusable.
 
     Comparing NaN with a limit is always false, so one would pass every check.
     """
-    problems = []
+    problems = [f"matched tuple {t} is missing" for t in sorted(TUPLES - set(grid))]
+    problems += [f"{t} is not one of the {len(TUPLES)} matched tuples"
+                 for t in sorted(set(grid) - TUPLES)]
     for stage, runs in (("matched", grid), ("revised-stage", revised)):
         for case, run in runs.items():
             for kind in (BINDING, QUIET):
@@ -413,21 +418,13 @@ def report(grid, revised, pilot, trace, out):
 
 def check(grid, revised, pilot, trace):
     """Fail if any claim DR-0002 rests on has moved."""
-    problems = unmeasured(grid, revised, pilot)
+    problems = incomplete(grid, revised, pilot)
     if problems:
-        return problems  # No comparison below means anything without the measures.
+        return problems  # No comparison below means anything without the evidence.
     kept = list(BOUNDING) + list(SENSITIVITY)
     m = {k: measures(v) for k, v in grid.items()}
-    if len(m) != 135:
-        problems.append(f"expected 135 matched tuples, found {len(m)}")
-    for t in kept:
-        if t not in m:
-            problems.append(f"sampled tuple {t} is not in the matched grid")
-
     keep = [v for k, v in m.items() if k in kept]
     drop = [v for k, v in m.items() if k not in kept]
-    if len(drop) != 125:
-        problems.append(f"expected 125 dropped tuples, found {len(drop)}")
     if max(v["q"] for v in keep) < max(v["q"] for v in drop):
         problems.append("a dropped tuple has more matched edge charge than every kept one")
     for field in ("gap_lh", "gap_hl"):
@@ -511,7 +508,7 @@ def main(argv=None):
     problems = []
     try:
         problems += (check(grid, revised, pilot, trace) if args.check
-                     else unmeasured(grid, revised, pilot))
+                     else incomplete(grid, revised, pilot))
         c = cost()  # Refuses an invalid timing basis before anything is printed.
     except EvidenceError as e:
         problems.append(str(e))

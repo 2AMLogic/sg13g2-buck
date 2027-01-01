@@ -186,6 +186,30 @@ def test_nonfinite_phase_time_in_the_grid_file_is_refused(monkeypatch, tmp_path,
     assert "ff_p125_v315_i250 has a measure that is not finite" in err
 
 
+@pytest.mark.parametrize("args", [["--check"], [], ["--check", "--format", "list"]])
+@pytest.mark.parametrize("dropped,added,message", [
+    ("tt_m40_v270_i100", None, "matched tuple tt_m40_v270_i100 is missing"),
+    ("ff_p125_v315_i250", None, "matched tuple ff_p125_v315_i250 is missing"),
+    ("tt_m40_v270_i100", "tt_m40_v330_i100", "tt_m40_v330_i100 is not one of the 135"),
+])
+def test_incomplete_grid_is_refused(monkeypatch, tmp_path, capsys, args,
+                                    dropped, added, message):
+    """Each missing tuple is named before any table is printed, even if the count is right."""
+    grid = select_cases.load(select_cases.GRID)
+    assert set(grid) == select_cases.TUPLES and len(grid) == 135
+    run = grid.pop(dropped)
+    if added:
+        grid[added] = run
+    copy = tmp_path / "cases.json.gz"
+    with gzip.open(copy, "wt", compresslevel=1) as fh:
+        json.dump(grid, fh)
+    monkeypatch.setattr(select_cases, "GRID", copy)
+    assert select_cases.main(args) == 1
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert message in err
+
+
 def _with_first(**change):
     return lambda jobs: [{**jobs[0], **change}, *jobs[1:]]
 
