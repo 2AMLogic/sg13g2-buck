@@ -7,11 +7,15 @@
 One row per sampled case: coverage of the seeds the record requires, by seed
 number, the per-sample verdicts, the worst charge and overlap measured in any
 run, and for each edge direction the mean, sample standard deviation and worst
-sample of the minimum gap and the maximum charge with their margins. A case
-whose adaptive trigger fired, now or in an earlier report, requires seeds 1 to
-200. Exit 1, naming each reason, unless every required sample passes, every
-sampled case has its revised-stage baseline and the matched truncation control
-of DR-0002 reproduces its own. Every output is written either way.
+sample of the minimum gap and the maximum charge with their margins.
+
+Earlier reports bind this one: an adaptive trigger that fired keeps seeds 1 to
+200 required, a failed run stays failed, every run they graded must be
+collected again unchanged, and a seed they had not seen takes the longer window
+its case was known to need. Exit 1, naming each reason, unless every required
+sample passes, every sampled case has its revised-stage baseline and the matched
+truncation control of DR-0002 reproduces its own. Every output is written
+either way.
 """
 
 import argparse
@@ -50,19 +54,24 @@ CONTROL = ("ff_p125_v315_i250", dr2.STOP_LADDER_S[0])
 REPORTED = {"q_max_c": 0.01e-12, "dead_min_s": 0.1e-12, "q_max_at_s": 1e-9}
 #: Revised-stage matched full-length runs, the baselines of the kept tuples.
 BASELINES = {**dr2.load(dr2.RERUN), **dr2.load(dr2.HOLDOFF)}
-#: Retained reports: an extension one of them required stays required.
+#: Retained reports: what they graded and required still holds.
 RECORDS = HERE / "results"
 LAST = len(dr2.STOP_LADDER_S) - 1
+#: Sample verdicts that wait for a run: a longer one, or one an earlier report graded.
+WAITING = ("pending_extension", "uncollected")
 SIDES = ("hs", "ls")
 #: Graded measures per direction: (column, direction, field, limit, lower is worse).
 GRADED = tuple((f"{field}_{EDGE[kind]}", kind, field, limit, lower) for kind in KINDS
                for field, limit, lower in (("gap", 0.0, True), ("q", LIMIT_C, False)))
 UNITS = {"gap": "s", "q": "c", "overlap": "s"}
-RUN_FIELDS = ("tuple", "seed", "stop_us", "run_grade", "sample_status", "reason", "runs",
+RUN_FIELDS = ("tuple", "seed", "stop_us", "min_stop_us", "run_grade", "needs_longer",
+              "sample_status", "reason", "runs",
               *(f"{field}_{EDGE[kind]}_{end}" for kind in KINDS for field, unit in UNITS.items()
                 for end in (unit, "at_s")),
               "total_overlap_s", "holdoff_hs_v", "holdoff_ls_v", "edges", "ngspice_exit",
               "aborted_at_s", "failed", "ngspice_s", "total_s", "instance")
+#: Run fields a rerun may change; the specification requires it to reproduce the others.
+INCIDENTAL = {"min_stop_us", "sample_status", "reason", "runs", "ngspice_s", "total_s", "instance"}
 
 
 def graded_periods(stop_s):
@@ -70,15 +79,50 @@ def graded_periods(stop_s):
     return dr2.graded_edges(stop_s) // 2
 
 
+def edge_mismatch(run):
+    """Where a run's summaries disagree with its own edge rows, or None.
+
+    The summaries grade a run and the rows decide its window, so a run is only
+    evidence when both describe the same edges. The rows carry no overlap.
+    """
+    rows = run.get("edge_rows")
+    if not rows:
+        return None
+    pairs = [("edges", f, run["edges"][f], n) for f, n in (
+        ("count", len(rows)), ("unscored", sum(e["q_c"] is None for e in rows)),
+        ("not_settled", sum(not e["gates_settled"] for e in rows)),
+        ("no_dead_time", sum(e["dead_time_s"] is None for e in rows)))]
+    for kind in KINDS:
+        scored = [e for e in rows if e["kind"] == kind and e["q_c"] is not None]
+        most = max(scored, key=lambda e: e["q_c"], default={"q_c": None, "command_off_s": None})
+        whole = run["edges_whole_run"][kind]
+        pairs += [(kind, f, whole[f], want) for f, want in (
+            ("edges", len(scored)), ("q_max_c", most["q_c"]), ("q_max_at_s", most["command_off_s"]),
+            ("dead_min_s", min((e["dead_time_s"] for e in scored if e["dead_time_s"] is not None),
+                               default=None)),
+            ("not_settled", sum(not e["gates_settled"] for e in scored)))]
+    return next((f"{where} {field} is {got!r} in the summary and {want!r} in the edge rows"
+                 for where, field, got, want in pairs if got != want), None)
+
+
+def every_edge(rows, stop_s):
+    """Whether the rows are the window's whole edge sequence, each edge fully measured.
+
+    Both commands start low, so every PWM period holds one HS-off edge and then one LS-off edge.
+    """
+    return len(rows) == 2 * graded_periods(stop_s) and all(
+        e["kind"] == KINDS[n % 2] and e["status"] == "complete" and e["gates_settled"] is True
+        and all(map(dr2.finite, (e["command_off_s"], e["q_c"], e["dead_time_s"])))
+        and (e["command_off_s"] - dr2.T_EN_S) // dr2.PERIOD_S == n // 2
+        for n, e in enumerate(rows))
+
+
 def complete(run, stop_s):
     """Whether a run finished and measured every edge of its window."""
     if "aborted_at_s" in run or "failed" in run or run["ngspice_exit"] != 0:
         return False
-    edges, both = run["edges"], run["edges_whole_run"]
-    periods = graded_periods(stop_s)
-    return (run["duration_s"] >= stop_s * (1 - 1e-6) and edges["count"] == 2 * periods
-            and not (edges["unscored"] or edges["not_settled"] or edges["no_dead_time"])
-            and all(both[k]["edges"] == periods for k in KINDS))
+    return (run["duration_s"] >= stop_s * (1 - 1e-6)
+            and every_edge(run.get("edge_rows") or (), stop_s))
 
 
 def grade(run, stop_s):
@@ -89,6 +133,10 @@ def grade(run, stop_s):
         return "run_failed"
     if any(d["status"] == "violation" for d in run["stress"].values()):
         return "vgs_violation"
+    if not run.get("edge_rows"):
+        return "no_edge_rows"
+    if edge_mismatch(run):
+        return "inconsistent_edges"
     if not complete(run, stop_s):
         return "incomplete_edges"
     both = run["edges_whole_run"]
@@ -99,9 +147,20 @@ def grade(run, stop_s):
         return "overlap"
     if any(both[k]["q_max_c"] > LIMIT_C for k in KINDS):
         return "charge"
-    if not run.get("edge_rows"):
-        return "no_edge_rows"
     return "measured"
+
+
+def needs_longer(run, stop_s):
+    """Why this run alone calls for a longer window, or None."""
+    return dr2.extend_reason(run["edge_rows"], stop_s) if complete(run, stop_s) else None
+
+
+def us(stop_s):
+    """A stop in microseconds as the reports write it; the ladder has 1 ns steps."""
+    return round(stop_s * 1e6, 3)
+
+
+LADDER_US = tuple(map(us, dr2.STOP_LADDER_S))
 
 
 def verdict(runs):
@@ -193,6 +252,9 @@ def samples(controls, roots):
         paths = [*root.rglob("*-s???.json"), *root.rglob("*-ctl.json")]
         for path in sorted(paths):
             run = json.loads(path.read_bytes(), parse_constant=reject_nonfinite)
+            mismatch = edge_mismatch(run)
+            if mismatch:
+                raise ValueError(f"{path}: {mismatch}")
             case = run["case"]
             name, stop_s = case["tuple_id"], case["stop_s"]
             if dr2.stop_index(stop_s) is None:
@@ -276,12 +338,11 @@ def case_spread(done, seeds):
             for tag, kind, field, limit, lower in GRADED}
 
 
-def worst_measured(runs, field):
+def worst_measured(attempts, field):
     """(value, seed, direction, time) of the largest measure in any run, failed or not."""
-    return max(((m[field], seed, EDGE[kind], m[f"{field}_at_s"])
-                for seed, by_stop in sorted(runs.items()) for run in by_stop.values()
-                for kind, m in measures(run).items() if m[field] is not None),
-               key=lambda f: f[0], default=(None,) * 4)
+    found = [(row[f"{field}_{tag}_{UNITS[field]}"], row["seed"], tag, row[f"{field}_{tag}_at_s"])
+             for row in attempts for tag in EDGE.values()]
+    return max((f for f in found if f[0] is not None), key=lambda f: f[0], default=(None,) * 4)
 
 
 def ranges(seeds):
@@ -295,23 +356,126 @@ def ranges(seeds):
     return " ".join(f"{a}-{b}" if b > a else f"{a}" for a, b in runs)
 
 
-def case_row(name, runs, baseline, held=(), repeated=False):
-    """Coverage, verdicts and per-direction statistics of one sampled case.
+def attempt(name, seed, stop_s, run):
+    """What one run on record measured; what a failed run lacks is None."""
+    holdoff = run.get("holdoff") or {}
+    row = {**{field: run.get(field) for field in RUN_FIELDS},
+           "tuple": name, "seed": seed, "stop_us": us(stop_s), "run_grade": grade(run, stop_s),
+           "needs_longer": needs_longer(run, stop_s), "edges": (run.get("edges") or {}).get("count"),
+           **{f"holdoff_{side}_v": holdoff.get(side, {}).get("min_margin_v") for side in SIDES}}
+    for kind, m in measures(run).items():
+        for field, unit in UNITS.items():
+            row[f"{field}_{EDGE[kind]}_{unit}"] = m[field]
+            row[f"{field}_{EDGE[kind]}_at_s"] = m[f"{field}_at_s"]
+    return row
 
-    ``held`` names the measures whose adaptive trigger fired in an earlier
-    report: DR-0002 keeps the added seeds required whatever the spread is now.
+
+def measured_by(row):
+    """What identifies a run between reports: everything a rerun has to reproduce."""
+    return [row[field] for field in RUN_FIELDS if field not in INCIDENTAL]
+
+
+class Earlier:
+    """What earlier reports of the campaign graded and required, which still binds this one."""
+
+    def __init__(self, paths=()):
+        self.triggers = {name: set() for name in dr2.SEEDS}
+        self.runs = {name: [] for name in dr2.SEEDS}
+        self.controls = []
+        self.windows = []  # per report: ({tuple: window of later seeds}, {(tuple, seed) it saw})
+        for path in paths:
+            report = json.loads(path.read_bytes())
+            try:
+                runs = report["runs"] + report["uncollected"]
+                for name, extension in report["extensions"].items():
+                    self.triggers[name].update(extension["triggers"])
+                for row in runs:
+                    measured_by(row), row["min_stop_us"]  # a row without them cannot be compared
+                    self.runs[row["tuple"]].append(row)
+                self.controls += report["controls"] + report["uncollected_controls"]
+                self.windows.append(({row["tuple"]: row["next_stop_us"] for row in report["cases"]},
+                                     {(row["tuple"], row["seed"]) for row in runs}))
+            except (KeyError, TypeError) as exc:
+                raise ValueError(f"{path}: not a report of this campaign, or one written before "
+                                 f"runs were carried forward ({exc!r})") from None
+
+    def min_stop_us(self, name, seed):
+        """The window a seed had to take: its case's, as known before the seed was submitted."""
+        return max([LADDER_US[0],
+                    *(row["min_stop_us"] for row in self.runs[name] if row["seed"] == seed),
+                    *(stops[name] for stops, seen in self.windows if (name, seed) not in seen)])
+
+    def next_stop_us(self, name, attempts):
+        """The window the case's later seeds take, given this report's runs."""
+        return max([LADDER_US[0], *(stops[name] for stops, _ in self.windows),
+                    *(LADDER_US[min(LADDER_US.index(row["stop_us"]) + 1, LAST)]
+                      for row in attempts if row["needs_longer"])])
+
+    def uncollected(self, name, attempts):
+        """{seed: its earlier runs that are not on record now with the same measurements}."""
+        now = {(row["seed"], row["stop_us"]): row for row in attempts}
+        lost = {}
+        for row in sorted(self.runs[name], key=lambda row: (row["seed"], row["stop_us"])):
+            same = now.get((row["seed"], row["stop_us"]))
+            if same is None or measured_by(row) != measured_by(same):
+                held = lost.setdefault(row["seed"], [])
+                if measured_by(row) not in map(measured_by, held):
+                    held.append({**row, "min_stop_us": self.min_stop_us(name, row["seed"])})
+        return lost
+
+
+def sample_verdict(runs, lost, min_stop_us):
+    """(status, reason) of one sample from its runs on record and what earlier reports hold.
+
+    A failure in an earlier report stands. Otherwise every run it graded must be
+    collected again, and the longest run must reach the window the case needed.
+    """
+    status, reason = verdict(runs) if runs else ("missing", "")
+    if is_failed(status):
+        return status, reason
+    for row in lost:
+        unsettled = row["needs_longer"] and row["stop_us"] == LADDER_US[LAST]
+        if row["run_grade"] != "measured" or unsettled:
+            return ("unsettled" if unsettled else row["run_grade"],
+                    f"at {row['stop_us']:g} us in an earlier report")
+    if runs and lost:
+        return "uncollected", f"{lost[-1]['stop_us']:g} us run of an earlier report"
+    if runs and us(max(runs)) < min_stop_us:
+        return "pending_extension", f"case needs {min_stop_us:g} us"
+    return status, reason
+
+
+def is_failed(status):
+    return status not in ("pass", "missing", *WAITING)
+
+
+def reconcile_case(name, runs, baseline, earlier=None, repeated=False):
+    """(coverage, verdicts and statistics of one sampled case, its runs, earlier runs not on record).
+
+    ``earlier`` is what earlier reports hold: DR-0002 keeps the seeds a trigger
+    added required whatever the spread is now, and a failed sample failed.
     ``repeated`` says the live-model control was run again.
     """
-    verdicts = {seed: verdict(by_stop) for seed, by_stop in sorted(runs.items())}
+    earlier = earlier or Earlier()
+    attempts = [attempt(name, seed, stop_s, run) for seed, by_stop in sorted(runs.items())
+                for stop_s, run in sorted(by_stop.items())]
+    lost = earlier.uncollected(name, attempts)
+    needed = {seed: earlier.min_stop_us(name, seed) for seed in sorted({*runs, *lost})}
+    verdicts = {seed: sample_verdict(runs.get(seed, {}), lost.get(seed, ()), stop_us)
+                for seed, stop_us in needed.items()}
+    for row in attempts:
+        seed = row["seed"]
+        row.update(zip(("sample_status", "reason"), verdicts[seed]),
+                   min_stop_us=needed[seed], runs=len(runs[seed]))
     # A pending sample's longer run may still move its extrema; a failed one's are final.
     done = {seed: next(measures(runs[seed][s]) for s in sorted(runs[seed], reverse=True)
                        if complete(runs[seed][s], s))
-            for seed, (status, _) in verdicts.items() if status != "pending_extension"
+            for seed in runs if verdicts[seed][0] not in WAITING
             and any(complete(run, s) for s, run in runs[seed].items())}
     planned = set(range(1, dr2.SEEDS[name] + 1))
     # The planned seeds decide on their own, so later samples cannot dilute a trigger away.
     fired = sorted({tag for seeds in (planned, done) for tag, s in case_spread(done, seeds).items()
-                    if s["extend"] == 1} | set(held))
+                    if s["extend"] == 1} | earlier.triggers[name])
     required = set(range(1, EXTENDED_SEEDS + 1)) if fired else planned
 
     def graded(seeds, wanted):
@@ -320,13 +484,12 @@ def case_row(name, runs, baseline, held=(), repeated=False):
     def reasons(seeds):
         return " ".join(f"{seed}:{verdicts[seed][0]}" for seed in seeds)
 
-    def is_failed(status):
-        return status not in ("pass", "pending_extension")
-
     passed = graded(required, lambda status: status == "pass")
-    pending = graded(required, lambda status: status == "pending_extension")
+    pending = graded(required, lambda status: status in WAITING)
     failed = graded(required, is_failed)
-    missing, extra = required - set(runs), set(runs) - required
+    missing = required - set(passed) - set(pending) - set(failed)
+    extra = set(verdicts) - required
+    gone = [row for held in lost.values() for row in held]
     spreads = case_spread(done, required)
     flat = any(s["extend"] == "zero_spread" for s in spreads.values())
     row = {"tuple": name, "seeds": len(required), "ran": len(required & set(runs)),
@@ -335,55 +498,19 @@ def case_row(name, runs, baseline, held=(), repeated=False):
            "extra": len(extra), "baseline": "yes" if baseline else "missing",
            "extension": "" if not fired else "outstanding" if missing or pending else "fulfilled",
            "extension_triggers": " ".join(fired),
+           "next_stop_us": earlier.next_stop_us(name, attempts),
            "control_repeat": "" if not flat else "done" if repeated else "required",
            "failed_seeds": reasons(failed),
            "pending_seeds": " ".join(f"{seed}@{max(runs[seed]) * 1e6:g}us:{verdicts[seed][1]}"
                                      for seed in pending),
            "missing_seeds": ranges(missing), "extra_seeds": ranges(extra),
-           "extra_failed_seeds": reasons(graded(extra, is_failed))}
+           "extra_failed_seeds": reasons(graded(extra, is_failed)),
+           "uncollected_runs": " ".join(f"{r['seed']}@{r['stop_us']:g}us:{r['run_grade']}" for r in gone)}
     for field in ("q", "overlap"):
         row.update(zip((f"worst_{field}_{UNITS[field]}", f"worst_{field}_seed",
-                        f"worst_{field}_edge", f"worst_{field}_at_s"), worst_measured(runs, field)))
+                        f"worst_{field}_edge", f"worst_{field}_at_s"), worst_measured([*attempts, *gone], field)))
     row.update({f"{tag}_{k}": v for tag, s in spreads.items() for k, v in s.items()})
-    return row
-
-
-def rows(by_tuple, held=None, repeated=False):
-    return [case_row(name, runs, name in BASELINES, (held or {}).get(name, ()), repeated)
-            for name, runs in by_tuple.items()]
-
-
-def run_rows(by_tuple):
-    """One row per run on record, shortest stop first; what a failed run lacks is None."""
-    for name, runs in by_tuple.items():
-        for seed, by_stop in sorted(runs.items()):
-            status, reason = verdict(by_stop)
-            for stop_s, run in sorted(by_stop.items()):
-                found = measures(run)
-                holdoff = run.get("holdoff") or {}
-                row = {"tuple": name, "seed": seed, "stop_us": stop_s * 1e6,
-                       "run_grade": grade(run, stop_s), "sample_status": status,
-                       "reason": reason, "runs": len(by_stop),
-                       "edges": (run.get("edges") or {}).get("count"),
-                       **{f"holdoff_{side}_v": holdoff.get(side, {}).get("min_margin_v")
-                          for side in SIDES}}
-                for kind, m in found.items():
-                    for field, unit in UNITS.items():
-                        row[f"{field}_{EDGE[kind]}_{unit}"] = m[field]
-                        row[f"{field}_{EDGE[kind]}_at_s"] = m[f"{field}_at_s"]
-                yield {field: row.get(field, run.get(field)) for field in RUN_FIELDS}
-
-
-def earlier_triggers(paths):
-    """{tuple: measures} whose extension an earlier report already required."""
-    held = {}
-    for path in paths:
-        extensions = json.loads(path.read_bytes()).get("extensions")
-        if extensions is None or set(extensions) - set(dr2.SEEDS):
-            raise ValueError(f"{path}: not a report of this campaign")
-        for name, extension in extensions.items():
-            held.setdefault(name, set()).update(extension["triggers"])
-    return held
+    return row, attempts, gone
 
 
 def check_repeat(first, second):
@@ -413,7 +540,7 @@ def check_control(name, stop_s, run, baseline):
     return "control_pass", ""
 
 
-def blockers(table, controls):
+def blockers(table, controls, uncollected=()):
     """Everything that keeps the campaign from passing, one line each."""
     out = []
     for row in table:
@@ -424,6 +551,8 @@ def blockers(table, controls):
         if row["extension"] == "outstanding":
             out.append(f"{name}: extension to {EXTENDED_SEEDS} seeds outstanding "
                        f"({row['extension_triggers']})")
+        if row["uncollected_runs"]:
+            out.append(f"{name}: runs of an earlier report absent or changed ({row['uncollected_runs']})")
         if row["extra_failed_seeds"]:
             out.append(f"{name}: failed beyond the required seeds ({row['extra_failed_seeds']})")
         if row["control_repeat"] == "required":
@@ -434,6 +563,8 @@ def blockers(table, controls):
         out.append(f"control {CONTROL[0]} at {CONTROL[1] * 1e6:g} us: missing")
     out += [f"control {c['tuple']} at {c['stop_s'] * 1e6:g} us: {c['status']} {c['reason']}".rstrip()
             for c in controls if c["status"] != "control_pass"]
+    out += [f"control {c['tuple']} at {c['stop_s'] * 1e6:g} us: run of an earlier report "
+            f"({c['status']}) absent or changed" for c in uncollected]
     return out
 
 
@@ -448,43 +579,51 @@ def main(argv=None):
     parser.add_argument("control", type=Path, help="live control.json from control.py")
     parser.add_argument("run_dirs", type=Path, nargs="+", help="collected grid.py run outputs")
     parser.add_argument("--samples", type=Path, help="write one row per run on record here")
-    parser.add_argument("--json", type=Path, help="write the reconciled report here; extensions "
-                        "already required by a report at this path are kept")
+    parser.add_argument("--json", type=Path, help="write the reconciled report here; a report "
+                        "already at this path counts as an earlier one")
     parser.add_argument("--prior", type=Path, action="append", default=[],
-                        help="earlier --json report whose extensions stay required, besides "
+                        help="earlier --json report that still binds this one, besides "
                              "those retained under results/")
     parser.add_argument("--repeat-control", type=Path,
                         help="second control.json, which a case with zero spread needs")
     args = parser.parse_args(argv)
-    earlier = [*sorted(RECORDS.glob("*/report.json")), *args.prior]
+    paths = [*sorted(RECORDS.glob("*/report.json")), *args.prior]
     if args.json and args.json.exists():
-        earlier.append(args.json)
-    held = earlier_triggers(earlier)
+        paths.append(args.json)
+    earlier = Earlier(paths)
     if args.repeat_control:
         check_repeat(args.control, args.repeat_control)
     by_tuple, matched = samples(json.loads(args.control.read_bytes()), args.run_dirs)
-    table = rows(by_tuple, held, bool(args.repeat_control))
-    runs = list(run_rows(by_tuple))
+    cases = [reconcile_case(name, runs, name in BASELINES, earlier, bool(args.repeat_control))
+             for name, runs in by_tuple.items()]
+    table = [row for row, _, _ in cases]
+    runs = [row for _, on_record, _ in cases for row in on_record]
+    uncollected = [row for _, _, gone in cases for row in gone]
     controls = []
     for (name, stop_s), run in sorted(matched.items()):
         status, reason = (check_control(name, stop_s, run, BASELINES[name]) if name in BASELINES
                           else ("no_baseline", ""))
-        controls.append({"tuple": name, "stop_s": stop_s, "status": status, "reason": reason,
-                         "measures": measures(run)})
+        controls.append({"tuple": name, "stop_s": stop_s, "grade": grade(run, stop_s), "status": status,
+                         "reason": reason, "measures": measures(run)})
+    evidence = [[c[f] for f in ("tuple", "stop_s", "grade", "measures")] for c in controls]
+    lost = []
+    for c in earlier.controls:
+        if [c[f] for f in ("tuple", "stop_s", "grade", "measures")] not in evidence and c not in lost:
+            lost.append(c)
     counts = {field: sum(row[field] for row in table) for field in
               ("seeds", "ran", "passed", "failed", "pending", "missing", "failures", "extra")}
-    blocked = blockers(table, controls)
+    blocked = blockers(table, controls, lost)
     write_csv(sys.stdout, table[0], table)
     if args.samples:
         with args.samples.open("w", newline="") as fh:
             write_csv(fh, RUN_FIELDS, runs)
     if args.json:
         args.json.write_text(json.dumps({
-            "cases": table, "runs": runs, "counts": counts,
+            "cases": table, "runs": runs, "uncollected": uncollected, "counts": counts,
             "extensions": {row["tuple"]: {"status": row["extension"], "seeds": row["seeds"],
                                           "triggers": row["extension_triggers"].split()}
                            for row in table if row["extension"]},
-            "controls": controls, "blockers": blocked}, indent=1) + "\n")
+            "controls": controls, "uncollected_controls": lost, "blockers": blocked}, indent=1) + "\n")
     print(", ".join(f"{v} {k}" for k, v in counts.items()), file=sys.stderr)
     for line in blocked:
         print(line, file=sys.stderr)

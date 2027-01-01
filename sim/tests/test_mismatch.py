@@ -1,6 +1,5 @@
 """Milestone C must never credit a matched, repeated or incomplete sample."""
 
-import copy
 import csv
 import difflib
 import gzip
@@ -25,29 +24,59 @@ STOP = grid.dr2.STOP_S
 NEXT = grid.dr2.STOP_LADDER_S[1]
 
 
-def repeating(stop_s, settled_q=1e-10, settled_gap=1.5e-9):
-    """Edge rows that repeat over the last 40 periods, with the extrema in soft start."""
-    start = grid.dr2.settled_from(stop_s)
-    rows = [{"kind": "ls_off_hs_on", "command_off_s": 10e-6, "q_c": 0.25e-9, "dead_time_s": 1.4e-9},
-            {"kind": "hs_off_ls_on", "command_off_s": 10.2e-6, "q_c": 1e-15, "dead_time_s": 1.9e-9}]
-    for n in range(grid.dr2.SETTLED_PERIODS):
-        base = start + n * grid.dr2.PERIOD_S
-        rows.append({"kind": "ls_off_hs_on", "command_off_s": base + 0.498e-6,
-                     "q_c": settled_q, "dead_time_s": settled_gap})
-        rows.append({"kind": "hs_off_ls_on", "command_off_s": base + 0.2e-6,
-                     "q_c": 1e-15, "dead_time_s": 2e-9})
+def edges(stop_s, ls_off, hs_off):
+    """Every edge of a window; ``ls_off`` and ``hs_off`` give (charge, gap) by period."""
+    rows = []
+    for n in range(grid.dr2.graded_edges(stop_s) // 2):
+        for kind, at, (q, gap) in (("hs_off_ls_on", 0.2e-6, hs_off(n)), ("ls_off_hs_on", 0.498e-6, ls_off(n))):
+            rows.append({"kind": kind, "command_off_s": edge_time(n, at), "q_c": q, "dead_time_s": gap,
+                         "gates_settled": True, "status": "complete"})
     return rows
 
 
-def evidence(stop_s=STOP, rows=None):
-    periods = grid.dr2.graded_edges(stop_s) // 2
-    edge = {"edges": periods, "q_max_c": 0.25e-9, "q_max_at_s": 1e-5,
-            "overlap_max_s": 0, "overlap_max_at_s": 3.03e-6, "dead_min_s": 1.4e-9}
+def edge_time(period, into=0.498e-6):
+    return grid.dr2.T_EN_S + period * grid.dr2.PERIOD_S + into
+
+
+def repeating(stop_s=STOP):
+    """A window whose last 40 periods repeat, with the extrema in soft start."""
+    return edges(stop_s, lambda n: (0.25e-9, 1.4e-9) if n == 14 else (1e-10, 1.5e-9),
+                 lambda n: (1e-15, 1.9e-9 if n == 14 else 2e-9))
+
+
+def unsettled(rows):
+    """The same edges with the last gap 3 ps off, so the last periods do not repeat."""
+    return [*rows[:-1], {**rows[-1], "dead_time_s": rows[-1]["dead_time_s"] + 3e-12}]
+
+
+def evidence(stop_s=STOP, rows=None, overlap=0.0):
+    """A finished run whose summaries follow from its edge rows, as the scorer writes them."""
+    rows = repeating(stop_s) if rows is None else rows
+    whole = {}
+    for kind in report.KINDS:
+        chosen = [e for e in rows if e["kind"] == kind and e["q_c"] is not None]
+        most = max(chosen, key=lambda e: e["q_c"])
+        whole[kind] = {"edges": len(chosen), "q_max_c": most["q_c"], "q_max_at_s": most["command_off_s"],
+                       "overlap_max_s": overlap if kind == "ls_off_hs_on" else 0.0, "overlap_max_at_s": 12.5e-6,
+                       "dead_min_s": min(e["dead_time_s"] for e in chosen if e["dead_time_s"] is not None),
+                       "not_settled": sum(not e["gates_settled"] for e in chosen)}
     return {"ngspice_exit": 0, "stress": {"xls": {"status": "unqualified"}}, "duration_s": stop_s,
-            "edges": {"count": 2 * periods, "unscored": 0, "no_dead_time": 0, "not_settled": 0},
-            "edges_whole_run": {k: edge.copy() for k in report.KINDS},
-            "holdoff": {side: {"min_margin_v": 0.4} for side in ("hs", "ls")},
-            "total_overlap_s": 0, "edge_rows": repeating(stop_s) if rows is None else rows}
+            "edges": {"count": len(rows), "unscored": sum(e["q_c"] is None for e in rows),
+                      "no_dead_time": sum(e["dead_time_s"] is None for e in rows),
+                      "not_settled": sum(not e["gates_settled"] for e in rows)},
+            "edges_whole_run": whole, "edge_rows": rows,
+            "holdoff": {side: {"min_margin_v": 0.4} for side in ("hs", "ls")}, "total_overlap_s": 0}
+
+
+def case_row(*args):
+    return report.reconcile_case(*args)[0]
+
+
+def changed(n, rows=None, **values):
+    """Edge rows with one edge's fields changed."""
+    rows = list(repeating() if rows is None else rows)
+    rows[n] = {**rows[n], **values}
+    return rows
 
 
 def controls():
@@ -106,81 +135,102 @@ def test_run_grade_requires_complete_run_and_both_edges():
                             ({"total_overlap_s": 0.1e-12}, "overlap"),
                             ({"edge_rows": None}, "no_edge_rows")):
         assert report.grade({**evidence(), **updates}, STOP) == status
-    for kind in report.KINDS:
-        for field, value, status in (("edges", 339, "incomplete_edges"),
-                                     ("overlap_max_s", 1e-12, "overlap"),
-                                     ("q_max_c", 0.2501e-9, "charge")):
-            sample = evidence()
-            sample["edges_whole_run"][kind][field] = value
-            assert report.grade(sample, STOP) == status
-    sample = evidence()
-    sample["edges"]["count"] = 679
-    assert report.grade(sample, STOP) == "incomplete_edges"
+    assert report.grade(evidence(overlap=1e-12), STOP) == "overlap"
+    for n in (28, 29):  # one edge of each direction
+        assert report.grade(evidence(rows=changed(n, q_c=0.2501e-9)), STOP) == "charge"
     sample = evidence()
     sample["holdoff"]["ls"]["min_margin_v"] = -0.001
     assert report.grade(sample, STOP) == "failed_holdoff"
 
 
+def test_every_edge_of_the_window_must_be_measured_in_order():
+    """Consistent summaries do not make up for a window with a hole in it."""
+    good = repeating()
+    swapped = [*good[:40], good[41], good[40], *good[42:]]
+    for rows in (good[:-1], good[1:], [*good, good[-1]], [*good[:-1], good[-3]], swapped,
+                 changed(40, command_off_s=good[42]["command_off_s"]), changed(40, kind="ls_off_hs_on"),
+                 changed(40, q_c=None), changed(40, dead_time_s=None), changed(40, command_off_s=None),
+                 changed(40, gates_settled=False), changed(40, status="gates_not_settled")):
+        run = evidence(rows=rows)
+        assert report.edge_mismatch(run) is None
+        assert report.grade(run, STOP) == "incomplete_edges"
+        assert report.needs_longer(run, STOP) is None  # no window conclusion from it either
+
+
+@pytest.mark.parametrize("name", ["ff_m40_v315_i250", "ff_p125_v315_i250", "fs_p125_v315_i250",
+                                  "sf_p125_v315_i250", "tt_p125_v315_i250"])
+def test_retained_samples_are_credited_only_as_their_edges_read(name):
+    """Any edge row that its own summary does not reflect takes the credit away."""
+    record = report.HERE / f"results/20260101-200226-1bb8be6/samples/{name}-s001.json.gz"
+    run = json.loads(gzip.decompress(record.read_bytes()))
+    assert report.edge_mismatch(run) is None and report.grade(run, STOP) == "measured"
+    rows = run["edge_rows"]
+    shortest = min(range(1, 680, 2), key=lambda n: rows[n]["dead_time_s"])
+    for bad in (changed(1, rows, q_c=260e-12), rows[:1] + rows[2:], changed(0, rows, dead_time_s=1e-12),
+                changed(shortest, rows, dead_time_s=3e-9), changed(5, rows, gates_settled=False),
+                changed(5, rows, q_c=None), changed(5, rows, dead_time_s=None)):
+        tampered = {**run, "edge_rows": bad}
+        assert report.edge_mismatch(tampered) is not None
+        assert report.verdict({STOP: tampered}) == ("inconsistent_edges", f"at {STOP * 1e6:g} us")
+        # The shorter run of an extended sample is held to the same rule.
+        assert report.verdict({STOP: tampered, NEXT: evidence(NEXT)})[0] == "inconsistent_edges"
+
+
 def test_sample_verdict_grades_the_longest_run_but_any_failing_edge_fails():
     assert report.verdict({STOP: evidence()}) == ("pass", "")
-    late = [{"kind": "ls_off_hs_on", "command_off_s": grid.dr2.settled_from(STOP) + 0.2e-6,
-             "q_c": 0.25e-9, "dead_time_s": 1.4e-9}, *repeating(STOP)[1:]]
-    late[0]["q_c"], late[1]["q_c"] = 0.2e-9, 0.2e-9
-    assert report.verdict({STOP: evidence(rows=late)})[0] == "pending_extension"  # maximum too late
-    for kind in report.KINDS:
-        rows = repeating(STOP)
-        rows = [e for e in rows if not (e["kind"] == kind and e["command_off_s"] < grid.dr2.SOFT_END_S)]
-        edge = next(e for e in rows if e["kind"] == kind)
-        edge["dead_time_s"] = 1.2e-9  # the shortest gap now sits in the last 40 periods
-        assert report.verdict({STOP: evidence(rows=rows)})[0] == "pending_extension"
-    uneven = repeating(STOP)
-    for e in [e for e in uneven[2:] if e["kind"] == "ls_off_hs_on"][::2]:
-        e["dead_time_s"] = 1.6e-9
-    for rows in (repeating(STOP)[:-1], uneven):  # a missing period, then a spread past 2 ps
+    late = len(repeating()) - 2 * grid.dr2.SETTLED_PERIODS  # the first edge of the last 40 periods
+    for n, values in ((late + 1, {"q_c": 0.2505e-9}), (late + 1, {"dead_time_s": 1.3985e-9}),
+                      (late, {"dead_time_s": 1.8985e-9})):
+        # Everything repeats at the level of the extremum, which then falls in the last periods.
+        rows = [{**e, "q_c": 0.24e-9 if e["kind"] == "ls_off_hs_on" else 1e-15, "dead_time_s":
+                 1.4e-9 if e["kind"] == "ls_off_hs_on" else 1.9e-9} for e in repeating()]
+        values = {"q_c": 0.2405e-9} if "q_c" in values else values
+        status, reason = report.verdict({STOP: evidence(rows=changed(n, rows, **values))})
+        assert status == "pending_extension" and "falls in the last 40 periods" in reason
+    uneven = [{**e, "dead_time_s": 1.6e-9} if n % 4 == 1 else e for n, e in enumerate(repeating())]
+    for rows in (unsettled(repeating()), uneven):  # a spread past 2 ps
         assert report.verdict({STOP: evidence(rows=rows)}) == ("pending_extension", "does not repeat")
     full = grid.dr2.B_STOP_S
-    assert report.verdict({full: evidence(full, rows=repeating(full)[:-1])})[0] == "unsettled"  # the cap
+    assert report.verdict({full: evidence(full, unsettled(repeating(full)))})[0] == "unsettled"  # the cap
     # The longer run is graded once both are on record, unless either has a failing edge.
-    short = evidence(rows=repeating(STOP)[:-1])  # measured, but it does not repeat
-    assert report.verdict({STOP: short, NEXT: evidence(NEXT)}) == ("pass", "")
-    bad = evidence()
-    bad["edges_whole_run"]["ls_off_hs_on"]["q_max_c"] = 0.26e-9
+    assert report.verdict({STOP: evidence(rows=unsettled(repeating())), NEXT: evidence(NEXT)}) == ("pass", "")
+    bad = evidence(rows=changed(29, q_c=0.26e-9))
     assert report.verdict({STOP: bad, NEXT: evidence(NEXT)}) == ("charge", f"at {STOP * 1e6:g} us")
-    later = evidence(NEXT)
-    later["edges_whole_run"]["ls_off_hs_on"]["q_max_c"] = 0.26e-9
+    later = evidence(NEXT, changed(29, repeating(NEXT), q_c=0.26e-9))
     assert report.verdict({STOP: evidence(), NEXT: later}) == ("charge", f"at {NEXT * 1e6:g} us")
 
 
 def test_control_verdict_requires_repetition_and_the_baseline():
-    whole = {k: {"edges": 340, "dead_min_s": 1.5e-9, "q_max_c": 1.087616e-10, "q_max_at_s": 94.4981e-6,
-                 "overlap_max_s": 0, "overlap_max_at_s": 0} for k in report.KINDS}
-    baseline = {"edges_whole_run": whole}
-    run = {**evidence(), "edges_whole_run": baseline["edges_whole_run"]}
-    assert report.check_control("ff_p125_v315_i250", STOP, run, baseline) == ("control_pass", "")
-    for field, value in (("q_max_c", 1.0877e-10), ("q_max_c", 1.088e-10), ("dead_min_s", 1.5006e-9),
-                         ("q_max_at_s", 94.5e-6)):
-        moved = {k: {**v, field: value} for k, v in baseline["edges_whole_run"].items()}
-        status, reason = report.check_control("ff_p125_v315_i250", STOP, {**run, "edges_whole_run": moved}, baseline)
-        assert status == ("control_drift" if field != "q_max_at_s" or value != 94.4981e-6 else status) and field in reason
-    assert report.check_control("ff_p125_v315_i250", STOP, {**run, "edge_rows": repeating(STOP)[:-1]}, baseline) == (
+    name = report.CONTROL[0]
+    baseline = measured_run(q=1.087616e-10)
+    rows = baseline["edge_rows"]
+    assert report.check_control(name, STOP, measured_run(q=1.087616e-10), baseline) == ("control_pass", "")
+    for field, moved in (("q_max_c", measured_run(q=1.0877e-10)), ("q_max_c", measured_run(q=1.088e-10)),
+                         ("dead_min_s", measured_run(q=1.087616e-10, gap=1.5006e-9)),
+                         ("q_max_at_s", evidence(rows=changed(27, changed(29, rows, q_c=rows[27]["q_c"]),
+                                                              q_c=rows[29]["q_c"])))):
+        status, reason = report.check_control(name, STOP, moved, baseline)
+        assert status == "control_drift" and field in reason
+    assert report.check_control(name, STOP, evidence(rows=unsettled(rows)), baseline) == (
         "control_pending_extension", "does not repeat")
-    assert report.check_control("ff_p125_v315_i250", STOP, {**run, "aborted_at_s": 1e-6}, baseline) == ("nonconverged", "")
+    assert report.check_control(name, STOP, {**baseline, "aborted_at_s": 1e-6}, baseline) == ("nonconverged", "")
+    tampered = {**baseline, "edge_rows": changed(1, rows, q_c=260e-12)}
+    assert report.check_control(name, STOP, tampered, baseline) == ("inconsistent_edges", "")
 
 
 def test_reconcile_all_seeds_and_refuse_duplicates(tmp_path, fake_pdk):
     case = grid.mismatch_case(NOMINAL, 2, STOP)
     deck = grid.write_deck(case, tmp_path)
     model = controls()
-    sample = {**evidence(), **{k: model[k] for k in ("ngspice", "osdi_sha256", "pdk_version")},
-              "case": case, "deck_sha256": hashlib.sha256(deck.read_bytes()).hexdigest(),
+    sample = {**evidence(rows=changed(29, q_c=0.26e-9)),
+              **{k: model[k] for k in ("ngspice", "osdi_sha256", "pdk_version")}, "case": case, "deck_sha256": hashlib.sha256(deck.read_bytes()).hexdigest(),
               "sections": ["mos_tt_mismatch", "cap_typ"],
               "device_order": [d.name for d in grid.gate_stress.devices(deck.read_text())]}
     sample["stress"] = {dev: {"status": "unqualified"} for dev in sample["device_order"]}
-    sample["edges_whole_run"]["ls_off_hs_on"]["q_max_c"] = 0.26e-9
     path = deck.with_suffix(".json")
     path.write_text(json.dumps(sample))
     by_tuple, matched = report.samples(model, [tmp_path])
-    table = list(report.rows(by_tuple))
+    table = [case_row(name, runs, name in report.BASELINES) for name, runs in by_tuple.items()]
     assert len(table) == 10 and sum(r["failures"] for r in table) == 375
     assert [r["tuple"] for r in table] == list(grid.dr2.SEEDS)
     row = next(r for r in table if r["tuple"] == NOMINAL)
@@ -253,38 +303,31 @@ def test_control_run_is_reconciled_against_its_own_deck(tmp_path, fake_pdk, monk
 def test_case_statistics_and_adaptive_trigger():
     """Mean, spread, worst sample and the record's extension triggers, per direction."""
     def runs(gaps, qs):
-        return {seed: {STOP: {**evidence(), "edges_whole_run": {
-            "ls_off_hs_on": {"edges": 340, "q_max_c": q, "q_max_at_s": 1e-5, "overlap_max_s": 0,
-                             "overlap_max_at_s": 0, "dead_min_s": g},
-            "hs_off_ls_on": {"edges": 340, "q_max_c": 1e-15, "q_max_at_s": 1e-5, "overlap_max_s": 0,
-                             "overlap_max_s": 0, "dead_min_s": 2e-9}}}}
-                for seed, (g, q) in enumerate(zip(gaps, qs), 1)}
+        return {seed: {STOP: measured_run(q=q, gap=g)} for seed, (g, q) in enumerate(zip(gaps, qs), 1)}
     wide = runs([1.50e-9, 1.55e-9, 1.60e-9, 1.40e-9, 1.45e-9], [1e-10] * 5)
-    row = report.case_row(NOMINAL, wide, True)
+    row = case_row(NOMINAL, wide, True)
     tag = "gap_lh"
     assert (row["passed"], row["failures"], row["missing"], row["extension"]) == (5, 20, 20, "")
     assert row[f"{tag}_mean"] == pytest.approx(1.5e-9) and row[f"{tag}_sd"] == pytest.approx(0.0791e-9, rel=1e-3)
     assert (row[f"{tag}_worst"], row[f"{tag}_worst_seed"]) == (1.40e-9, 4)
     assert row[f"{tag}_sigma"] == pytest.approx(1.5e-9 / 0.0791e-9, rel=1e-3) and row[f"{tag}_extend"] == 0
     tight = runs([1.50e-9, 1.55e-9, 1.60e-9, 1.40e-9, 1.499e-9], [1e-10] * 4 + [2.4e-10])
-    row = report.case_row(NOMINAL, tight, True)
+    row = case_row(NOMINAL, tight, True)
     assert row["q_lh_worst_seed"] == 5 and row["q_lh_extend"] == 1  # 240 pC: worst inside 5 sd
     assert (row["seeds"], row["missing"], row["extension"]) == (200, 195, "outstanding")
     assert row["extension_triggers"] == "q_lh" and row["missing_seeds"] == "6-200"
     same = runs([1.5e-9] * 3, [1e-10] * 3)
-    row = report.case_row(NOMINAL, same, True)
+    row = case_row(NOMINAL, same, True)
     assert (row[f"{tag}_sd"], row[f"{tag}_sigma"], row[f"{tag}_extend"]) == (0, None, "zero_spread")
     assert row[f"{tag}_margin"] == row[f"{tag}_worst_margin"] == pytest.approx(1.5e-9)
     assert row["q_lh_margin"] == row["q_lh_worst_margin"] == pytest.approx(1.5e-10)
     assert (row["control_repeat"], row["extension"]) == ("required", "")
-    one = runs([1.5e-9], [1e-10])
-    row = report.case_row(NOMINAL, one, True)
+    row = case_row(NOMINAL, runs([1.5e-9], [1e-10]), True)
     assert (row[f"{tag}_sd"], row[f"{tag}_sigma"], row[f"{tag}_extend"]) == (None, None, 0)
-    bare = report.case_row(NOMINAL, {}, False)
+    bare = case_row(NOMINAL, {}, False)
     assert bare["failures"] == 25 and bare["gap_lh_extend"] is None and bare["gap_lh_sigma"] is None
     # A sample that has not repeated yet is neither passing nor contributing to the spread.
-    pending = {1: {STOP: evidence(rows=repeating(STOP)[:-1])}}
-    row = report.case_row(NOMINAL, pending, True)
+    row = case_row(NOMINAL, {1: {STOP: evidence(rows=unsettled(repeating()))}}, True)
     assert (row["passed"], row["pending"], row["failures"]) == (0, 1, 25)
     assert row["pending_seeds"] == "1@173.045us:does not repeat" and row["gap_lh_extend"] is None
 
@@ -371,21 +414,11 @@ def test_sampled_runs_are_graded_per_edge():
                                                "gates_settled": None, "status": None}]
 
 
-def measured_run(stop_s=STOP, q=1e-10, gap=1.5e-9, overlap=0.0):
-    """A repeating run whose LS-off charge maximum and shortest gap sit on different edges."""
-    rows = repeating(stop_s)
-    rows[0] = {**rows[0], "q_c": q, "dead_time_s": gap + 1e-12}
-    rows.insert(1, {"kind": "ls_off_hs_on", "command_off_s": 11e-6, "q_c": q - 1e-12, "dead_time_s": gap})
-    for e in rows:
-        if e["kind"] == "ls_off_hs_on" and e["command_off_s"] > 12e-6:
-            e.update(q_c=q - 2e-12, dead_time_s=gap + 2e-12)
-    rows[2].update(q_c=q * 1e-5, dead_time_s=gap + 0.1e-9)
-    run = evidence(stop_s, rows)
-    run["edges_whole_run"]["ls_off_hs_on"].update(q_max_c=q, q_max_at_s=10e-6, dead_min_s=gap,
-                                                  overlap_max_s=overlap, overlap_max_at_s=12.5e-6)
-    run["edges_whole_run"]["hs_off_ls_on"].update(q_max_c=q * 1e-5, q_max_at_s=10.2e-6,
-                                                  dead_min_s=gap + 0.1e-9)
-    return run
+def measured_run(stop_s=STOP, q=1e-10, gap=1.5e-9, overlap=0.0, settled=True):
+    """A run whose LS-off charge maximum and shortest gap sit on different edges, periods 14 and 16."""
+    rows = edges(stop_s, lambda n: (q if n == 14 else q - 2e-12, gap if n == 16 else gap + 2e-12),
+                 lambda n: (q * 1e-5, gap + 0.1e-9) if n == 14 else (q * 0.9e-5, gap + 0.2e-9))
+    return evidence(stop_s, rows if settled else unsettled(rows), overlap)
 
 
 class Campaign:
@@ -440,9 +473,7 @@ class Campaign:
 
     def report(self, *options, root=None):
         self.capsys.readouterr()
-        for path in self.out.values():
-            if path.name == "samples.csv":
-                path.unlink(missing_ok=True)
+        self.out["samples.csv"].unlink(missing_ok=True)
         code = report.main([str(self.control), str(root or self.root), "--samples", str(self.out["samples.csv"]),
                             "--json", str(self.out["report.json"]), *map(str, options)])
         text = self.capsys.readouterr()
@@ -454,24 +485,50 @@ class Campaign:
         return code
 
     def forget(self):
-        self.out["report.json"].unlink()
+        self.out["report.json"].unlink(missing_ok=True)
+
+    def keep(self, retained):
+        """Move the last report away: among the retained ones, or to pass with --prior."""
+        path = (report.RECORDS / "first" if retained else self.root.parent) / "earlier.json"
+        if retained:
+            path = path.with_name("report.json")
+            path.parent.mkdir()
+        path.write_bytes(self.out["report.json"].read_bytes())
+        return path
+
+    def afresh(self, *options):
+        """Report without the one before it: another campaign, not a later state of this one."""
+        self.forget()
+        return self.report(*options)
+
+
+@pytest.fixture
+def full_campaign(tmp_path, fake_pdk, monkeypatch, capsys):
+    return Campaign(tmp_path, monkeypatch, capsys)
 
 
 @pytest.fixture
 def campaign(tmp_path, fake_pdk, monkeypatch, capsys):
+    """The ten cases with 25 seeds on the nominal one and a single seed on the others."""
+    for name in grid.dr2.SEEDS:
+        monkeypatch.setitem(grid.dr2.SEEDS, name, 25 if name == NOMINAL else 1)
     return Campaign(tmp_path, monkeypatch, capsys)
 
 
+def test_cli_passes_only_the_whole_campaign(full_campaign):
+    assert full_campaign.fill().report() == 0
+    assert full_campaign.json["counts"] == {"seeds": 375, "ran": 375, "passed": 375, "failed": 0, "pending": 0,
+                                            "missing": 0, "failures": 0, "extra": 0}
+    assert len(full_campaign.runs) == 375 and full_campaign.json["extensions"] == {}
+    assert full_campaign.json["uncollected"] == full_campaign.json["uncollected_controls"] == []
+
+
 def test_cli_reconciles_the_required_seeds_by_number(campaign):
-    assert campaign.fill().report() == 0
-    assert campaign.json["counts"] == {"seeds": 375, "ran": 375, "passed": 375, "failed": 0, "pending": 0,
-                                       "missing": 0, "failures": 0, "extra": 0}
-    assert len(campaign.runs) == 375 and campaign.json["extensions"] == {}
     # Extra passing seeds replace neither a failed required seed nor an absent one.
-    extra = campaign.sample(NOMINAL, 26)
+    extra = campaign.fill().sample(NOMINAL, 26)
     assert campaign.report() == 0 and campaign.table[NOMINAL]["extra_seeds"] == "26"
     first = campaign.sample(NOMINAL, 1, overlap=1e-12)
-    assert campaign.report() == 1
+    assert campaign.afresh() == 1
     row = campaign.table[NOMINAL]
     assert [row[k] for k in ("seeds", "ran", "passed", "failed", "pending", "missing", "failures", "extra")] == [
         "25", "25", "24", "1", "0", "0", "1", "1"]
@@ -479,28 +536,161 @@ def test_cli_reconciles_the_required_seeds_by_number(campaign):
     assert (float(row["worst_overlap_s"]), row["worst_overlap_seed"], row["worst_overlap_edge"],
             float(row["worst_overlap_at_s"])) == (1e-12, "1", "lh", 12.5e-6)
     first.unlink()
-    assert campaign.report() == 1
+    assert campaign.afresh() == 1
     row = campaign.table[NOMINAL]
     assert (row["missing"], row["missing_seeds"], row["failures"], row["passed"]) == ("1", "1", "1", "24")
     # A failing edge beyond the required seeds still fails the campaign.
     campaign.sample(NOMINAL, 1)
     extra.unlink()
     campaign.sample(NOMINAL, 30, overlap=1e-12)
-    assert campaign.report() == 1
+    assert campaign.afresh() == 1
     row = campaign.table[NOMINAL]
     assert (row["failures"], row["extra_failed_seeds"], row["worst_overlap_seed"]) == ("0", "30:overlap", "30")
 
 
 def test_cli_keeps_a_sample_that_needs_a_longer_window_apart_from_failures(campaign):
     campaign.fill()
-    short = measured_run()
-    short["edge_rows"].pop()
-    campaign.write(NOMINAL, 3, short)
+    campaign.write(NOMINAL, 3, measured_run(settled=False))
     assert campaign.report() == 1
     row = campaign.table[NOMINAL]
     assert [row[k] for k in ("passed", "failed", "pending", "missing", "failures")] == ["24", "0", "1", "0", "1"]
     campaign.write(NOMINAL, 3, measured_run(NEXT, q=1.001e-10), NEXT)
-    assert campaign.report() == 0 and len(campaign.runs) == 376
+    assert campaign.report() == 0 and len(campaign.runs) == 35
+    assert [(r["stop_us"], r["needs_longer"], r["sample_status"]) for r in campaign.runs if r["runs"] == "2"] == [
+        ("173.045", "does not repeat", "pass"), ("193.045", "", "pass")]
+
+
+@pytest.mark.parametrize("route", ["retained", "--prior", "--json"])
+def test_cli_an_earlier_failure_stands_however_it_was_reported(campaign, route):
+    """A 260 pC run cannot be cleared by a clean longer run, by leaving it out or by replacing it."""
+    def report_after():
+        if route == "--json":
+            return campaign.report()
+        return campaign.afresh(*(("--prior", earlier) if route == "--prior" else ()))
+
+    failed = campaign.sample(NOMINAL, 1, q=260e-12)
+    assert campaign.report() == 1
+    earlier = campaign.keep(retained=route == "retained")
+    original = failed.read_bytes()
+    failed.unlink()
+    campaign.fill()
+    campaign.root.joinpath(f"{NOMINAL}-s001-173", f"{NOMINAL}-s001.json").unlink()
+    campaign.write(NOMINAL, 1, measured_run(NEXT, q=1.001e-10), NEXT)
+    for _ in range(2):  # the second report reads the obligation from the first when it replaces it
+        assert report_after() == 1
+        row = campaign.table[NOMINAL]
+        assert (row["failed_seeds"], row["uncollected_runs"], row["passed"]) == (
+            "1:charge", "1@173.045us:charge", "24")
+        assert (float(row["worst_q_c"]), row["worst_q_seed"]) == (260e-12, "1")
+        assert [r["run_grade"] for r in campaign.json["uncollected"]] == ["charge"]
+    campaign.sample(NOMINAL, 1)  # a clean run under the failed one's name
+    assert report_after() == 1 and campaign.table[NOMINAL]["uncollected_runs"] == "1@173.045us:charge"
+    failed.write_bytes(original)
+    assert report_after() == 1  # the failed run itself back on record
+    row = campaign.table[NOMINAL]
+    # A replaced report had also graded the clean stand-in, which is now the run that is absent.
+    assert (row["failed_seeds"], row["uncollected_runs"]) == (
+        "1:charge", "1@173.045us:measured" if route == "--json" else "")
+
+
+@pytest.mark.parametrize("route", ["retained", "--prior", "--json"])
+def test_cli_an_earlier_longer_run_cannot_be_left_out(campaign, route):
+    """A shorter passing run does not clear a longer one that still has to settle."""
+    def report_after():
+        if route == "--json":
+            return campaign.report()
+        return campaign.afresh(*(("--prior", earlier) if route == "--prior" else ()))
+
+    campaign.fill()
+    longer = campaign.write(NOMINAL, 1, measured_run(NEXT, q=1.001e-10, settled=False), NEXT)
+    assert campaign.report() == 1 and campaign.table[NOMINAL]["next_stop_us"] == "213.045"
+    earlier = campaign.keep(retained=route == "retained")
+    hidden = longer.rename(longer.with_suffix(".hidden"))
+    for _ in range(2):
+        assert report_after() == 1
+        row = campaign.table[NOMINAL]
+        assert (row["passed"], row["pending"], row["failed"], row["uncollected_runs"]) == (
+            "24", "1", "0", "1@193.045us:measured")
+        assert row["pending_seeds"] == "1@173.045us:193.045 us run of an earlier report"
+        assert row["next_stop_us"] == "213.045"
+    last = grid.dr2.STOP_LADDER_S[2]
+    campaign.write(NOMINAL, 1, measured_run(last, q=1.001e-10), last)
+    assert report_after() == 1  # the 193.045 us run still has to be on record
+    hidden.rename(longer)
+    assert report_after() == 0 and campaign.json["uncollected"] == []
+
+
+def test_cli_an_earlier_report_needs_its_runs_and_controls_again(campaign, tmp_path):
+    campaign.fill()
+    assert campaign.report() == 0
+    seventh = campaign.root / f"{NOMINAL}-s007-173" / f"{NOMINAL}-s007.json"
+    again = json.loads(seventh.read_bytes())
+    seventh.unlink()
+    assert campaign.report() == 1
+    row = campaign.table[NOMINAL]
+    assert (row["missing_seeds"], row["uncollected_runs"]) == ("7", "7@173.045us:measured")
+    # A rerun has to reproduce the measurements, not the wall time or the host.
+    seventh.write_text(json.dumps({**again, "total_s": 1.0, "ngspice_s": 0.5, "instance": "another"}))
+    assert campaign.report() == 0
+    # A control that failed in an earlier report is not cleared by another one at the same stop.
+    campaign.write(report.CONTROL[0], None, measured_run(q=1.001e-10))
+    assert campaign.afresh() == 1 and campaign.json["controls"][0]["status"] == "control_drift"
+    campaign.write(report.CONTROL[0], None, measured_run())
+    for _ in range(2):
+        assert campaign.report() == 1
+        assert campaign.json["blockers"] == [f"control {report.CONTROL[0]} at 173.045 us: run of an earlier "
+                                             "report (control_drift) absent or changed"]
+    assert campaign.afresh() == 0
+
+
+@pytest.mark.parametrize("route", ["retained", "--prior", "--json"])
+def test_cli_later_seeds_take_the_window_calibration_found(campaign, route):
+    """DR-0002: samples of a case not yet submitted take the longer stop."""
+    def report_after():
+        if route == "--json":
+            return campaign.report()
+        return campaign.afresh(*(("--prior", earlier) if route == "--prior" else ()))
+
+    campaign.write(NOMINAL, 1, measured_run(settled=False))
+    campaign.sample(NOMINAL, 2)  # submitted before anyone knew, and it settles
+    assert campaign.report() == 1
+    assert campaign.table[NOMINAL]["next_stop_us"] == "193.045"
+    assert {row["next_stop_us"] for name, row in campaign.table.items() if name != NOMINAL} == {"173.045"}
+    earlier = campaign.keep(retained=route == "retained")
+    campaign.fill()
+    campaign.write(NOMINAL, 1, measured_run(settled=False))
+    campaign.write(NOMINAL, 1, measured_run(NEXT, q=1.001e-10), NEXT)
+    for _ in range(2):
+        assert report_after() == 1
+        row = campaign.table[NOMINAL]
+        assert (row["passed"], row["pending"], row["failed"]) == ("2", "23", "0")
+        assert row["pending_seeds"].startswith("3@173.045us:case needs 193.045 us 4@173.045us:")
+        assert {(r["seed"], r["min_stop_us"]) for r in campaign.runs if r["tuple"] == NOMINAL} == {
+            (str(seed), "173.045" if seed < 3 else "193.045") for seed in range(1, 26)}
+    for seed in range(3, 26):
+        campaign.write(NOMINAL, seed, measured_run(NEXT, q=1e-10 + seed * 1e-15, gap=1.5e-9 + seed * 1e-15), NEXT)
+    assert report_after() == 0
+
+
+def test_cli_refuses_a_run_whose_edges_contradict_its_summaries(campaign):
+    campaign.fill()
+    name = report.CONTROL[0]
+    short = campaign.root / f"{NOMINAL}-s001-173" / f"{NOMINAL}-s001.json"
+    campaign.write(NOMINAL, 1, measured_run(NEXT, q=1.001e-10), NEXT)
+    assert campaign.report() == 0
+    for path in (short, campaign.root / f"{name}-s001-173" / f"{name}-s001.json",
+                 campaign.root / f"{name}-ctl-173" / f"{name}-ctl.json"):
+        good = path.read_text()
+        run = json.loads(good)
+        for rows, field in ((changed(1, run["edge_rows"], q_c=260e-12), "q_max_c"),
+                            (run["edge_rows"][:1] + run["edge_rows"][2:], "count"),
+                            (changed(0, run["edge_rows"], dead_time_s=1e-12), "dead_min_s"),
+                            (changed(0, run["edge_rows"], gates_settled=False), "not_settled")):
+            path.write_text(json.dumps({**run, "edge_rows": rows}))
+            with pytest.raises(ValueError, match=f"{path.name}: .*{field} is .* in the summary"):
+                campaign.report()
+        path.write_text(good)
+    assert campaign.report() == 0
 
 
 def test_cli_requires_every_seed_an_extension_adds(campaign, tmp_path):
@@ -515,8 +705,12 @@ def test_cli_requires_every_seed_an_extension_adds(campaign, tmp_path):
     # The obligation outlives the statistics that raised it: in the report being
     # replaced, in one passed explicitly and in one retained as evidence.
     campaign.sample(NOMINAL, 7)
+    assert campaign.afresh() == 0
+    plain = campaign.out["report.json"].read_text()
     fired = tmp_path / "fired.json"
-    fired.write_bytes(campaign.out["report.json"].read_bytes())
+    triggers = {"extensions": {NOMINAL: {"status": "outstanding", "seeds": 200, "triggers": ["q_lh"]}}}
+    fired.write_text(json.dumps({**json.loads(plain), **triggers}))
+    campaign.out["report.json"].write_bytes(fired.read_bytes())
     for options in ((), ("--prior", fired)):
         assert campaign.report(*options) == 1
         assert campaign.table[NOMINAL]["missing"] == "175" and campaign.table[NOMINAL]["q_lh_extend"] == "0"
@@ -538,20 +732,26 @@ def test_cli_requires_every_seed_an_extension_adds(campaign, tmp_path):
 def test_later_samples_cannot_dilute_a_trigger():
     runs = {seed: {STOP: measured_run(q=1e-10 + seed * 1e-15)} for seed in range(1, 26)}
     runs[7] = {STOP: measured_run(q=185e-12)}
-    fired = report.case_row(NOMINAL, runs, True)
+    fired = case_row(NOMINAL, runs, True)
     assert fired["q_lh_extend"] == 1 and fired["missing"] == 175
     runs.update({seed: {STOP: measured_run(q=1e-10 + seed * 1e-15)} for seed in range(26, 201)})
-    row = report.case_row(NOMINAL, runs, True)
+    row = case_row(NOMINAL, runs, True)
     assert row["q_lh_extend"] == 0  # over all 200 the spread no longer crosses the trigger
     assert (row["seeds"], row["missing"], row["extension"]) == (200, 0, "fulfilled")
 
 
 def test_earlier_report_must_be_one_of_this_campaign(tmp_path):
     path = tmp_path / "old.json"
-    for text in ('{"triggers": []}', '{"extensions": {"tt_p27_v270_i0": {"triggers": ["q_lh"]}}}'):
-        path.write_text(text)
+    good = {"cases": [], "runs": [], "uncollected": [], "extensions": {}, "controls": [], "uncollected_controls": []}
+    for bad in ({"triggers": []}, {**good, "extensions": {"tt_p27_v270_i0": {"triggers": ["q_lh"]}}},
+                {**good, "runs": [{"tuple": "tt_p27_v270_i0", "seed": 1}]},
+                {**good, "runs": [{"tuple": NOMINAL, "seed": 1, "stop_us": 173.045}]},
+                {k: v for k, v in good.items() if k != "uncollected"}):
+        path.write_text(json.dumps(bad))
         with pytest.raises(ValueError, match="not a report"):
-            report.earlier_triggers([path])
+            report.Earlier([path])
+    path.write_text(json.dumps(good))
+    report.Earlier([path])
 
 
 def test_cli_requires_the_truncation_control_and_every_baseline(campaign, monkeypatch):
@@ -562,17 +762,17 @@ def test_cli_requires_the_truncation_control_and_every_baseline(campaign, monkey
     for other in ((), (NOMINAL, STOP), (name, grid.dr2.B_STOP_S)):
         if other:
             path = campaign.write(other[0], None, measured_run(other[1]), other[1])
-        assert campaign.report() == 1
+        assert campaign.afresh() == 1
         assert campaign.json["blockers"] == [f"control {name} at 173.045 us: missing"]
         assert [c["status"] for c in campaign.json["controls"]] == ["control_pass"] * bool(other)
         if other:
             path.unlink()
     campaign.write(name, None, measured_run(q=1.001e-10))
-    assert campaign.report() == 1 and campaign.json["controls"][0]["status"] == "control_drift"
+    assert campaign.afresh() == 1 and campaign.json["controls"][0]["status"] == "control_drift"
     campaign.write(name, None, measured_run())
-    assert campaign.report() == 0
+    assert campaign.afresh() == 0
     monkeypatch.delitem(report.BASELINES, "fs_p125_v315_i250")
-    assert campaign.report() == 1
+    assert campaign.afresh() == 1
     assert campaign.json["blockers"] == ["fs_p125_v315_i250: no revised-stage baseline"]
 
 
@@ -583,7 +783,7 @@ def test_cli_reports_failed_attempts_and_empty_collections(campaign, tmp_path):
     campaign.write(NOMINAL, 1, timeout)
     campaign.write(NOMINAL, 2, {**timeout, "ngspice_exit": 1, "aborted_at_s": 24e-6})
     campaign.write(report.CONTROL[0], None, timeout)
-    assert campaign.report() == 1
+    assert campaign.afresh() == 1
     row = campaign.table[NOMINAL]
     assert (row["failed"], row["missing"], row["failed_seeds"]) == ("2", "23", "1:run_failed 2:nonconverged")
     assert row["worst_q_c"] == row["gap_lh_mean"] == ""
@@ -595,8 +795,9 @@ def test_cli_reports_failed_attempts_and_empty_collections(campaign, tmp_path):
     assert control_row["status"] == "run_failed" and control_row["measures"]["ls_off_hs_on"]["q"] is None
     empty = tmp_path / "empty"
     empty.mkdir()
+    campaign.forget()
     assert campaign.report(root=empty) == 1
-    assert campaign.runs == [] and campaign.json["counts"]["missing"] == 375
+    assert campaign.runs == [] and campaign.json["counts"]["missing"] == 34
     assert campaign.out["samples.csv"].read_text() == ",".join(report.RUN_FIELDS) + "\n"
 
 
@@ -604,7 +805,7 @@ def test_cli_zero_spread_needs_a_repeated_live_control(campaign, tmp_path):
     campaign.fill()
     for seed in range(1, 26):
         campaign.sample(NOMINAL, seed, gap=1.5e-9)
-    assert campaign.report() == 1
+    assert campaign.afresh() == 1
     row = campaign.table[NOMINAL]
     assert (row["control_repeat"], row["extension"], row["gap_lh_extend"]) == ("required", "", "zero_spread")
     assert float(row["gap_lh_margin"]) == float(row["gap_lh_worst_margin"]) == 1.5e-9
@@ -616,7 +817,7 @@ def test_cli_zero_spread_needs_a_repeated_live_control(campaign, tmp_path):
     with pytest.raises(ValueError, match="toolchain differs"):
         campaign.report("--repeat-control", again)
     again.write_text(json.dumps(campaign.model))
-    assert campaign.report("--repeat-control", again) == 0
+    assert campaign.afresh("--repeat-control", again) == 0
     assert campaign.table[NOMINAL]["control_repeat"] == "done"
 
 
@@ -631,14 +832,13 @@ def test_each_extremum_carries_its_own_edge_and_failures_stay_visible():
     # A failed sample stays in the worst case and the spread; a pending one only in the former.
     runs = {seed: {STOP: measured_run(q=1e-10 + seed * 1e-15)} for seed in range(1, 6)}
     runs[3] = {STOP: measured_run(q=0.26e-9)}
-    row = report.case_row(NOMINAL, runs, True)
+    row = case_row(NOMINAL, runs, True)
     assert row["failed_seeds"] == "3:charge"
     assert (row["worst_q_c"], row["worst_q_seed"], row["worst_q_edge"], row["worst_q_at_s"]) == (
-        0.26e-9, 3, "lh", 10e-6)
-    assert (row["q_lh_worst"], row["q_lh_worst_seed"], row["gap_lh_worst_at_s"]) == (0.26e-9, 3, 11e-6)
+        0.26e-9, 3, "lh", edge_time(14))
+    assert (row["q_lh_worst"], row["q_lh_worst_seed"], row["gap_lh_worst_at_s"]) == (
+        0.26e-9, 3, edge_time(16))
     assert row["q_lh_worst_margin"] == pytest.approx(-0.01e-9) and row["extension_triggers"] == "q_lh"
-    pending = copy.deepcopy(runs[3][STOP])
-    pending["edge_rows"].pop()
-    pending["edges_whole_run"]["ls_off_hs_on"]["q_max_c"] = 0.2e-9
-    row = report.case_row(NOMINAL, {**runs, 3: {STOP: pending}}, True)
+    pending = measured_run(q=0.2e-9, settled=False)
+    row = case_row(NOMINAL, {**runs, 3: {STOP: pending}}, True)
     assert (row["worst_q_seed"], row["q_lh_worst_seed"], row["pending"], row["failed"]) == (3, 5, 1, 0)

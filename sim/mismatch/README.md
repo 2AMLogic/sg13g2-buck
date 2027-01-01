@@ -4,7 +4,7 @@ Milestone C of [issue #3](https://github.com/2AMLogic/sg13g2-buck/issues/3) appl
 
 The [six-sample pilot](records/20261231-190932-a8475d5.md) completed 7,248 commutations across all five process corners. Two samples turned the high-side switch on during the supply ramp while both PWM commands were low. All measured edges had zero local overlap and at most 108.49 pC of direct charge. The [coverage table](results/20261231-190932-a8475d5/coverage.csv) counts the other 26,994 samples of the original 135 × 200 matrix as missing. The record also gives full-matrix runtime and cost estimates.
 
-The [first calibration samples](records/20260101-200226-1bb8be6.md) are five of eleven runs: seed 1 of four 125 °C, 3.15 V, 250 mA cases (`ff`, `fs`, `sf`, `tt`) and of `ff_m40_v315_i250`, at 173.045 µs. All completed with zero overlap and at most 108.52 pC. **The four hot ones fail settled repetition on the quiet edge** (6.8–14.5 ps of gap spread against 2 ps; the gap sits on two levels about 1 ns apart and rings within a level), so they wait for a longer window. The cold FF case passes and is the campaign's first passing sample. Five calibration runs and the matched control had not launched when that record was written: the shared fleet was saturated.
+The [first calibration samples](records/20260101-200226-1bb8be6.md) are five of eleven runs: seed 1 of four 125 °C, 3.15 V, 250 mA cases (`ff`, `fs`, `sf`, `tt`) and of `ff_m40_v315_i250`, at 173.045 µs. All completed with zero overlap and at most 108.52 pC. **The four hot ones fail settled repetition on the quiet edge** (6.8–14.5 ps of gap spread against 2 ps; the gap rings, and in `fs`, `sf` and `tt` it also steps between two levels about 1 ns apart), so they wait for a longer window. The cold FF case passes and is the campaign's first passing sample. Five calibration runs and the matched control had not launched when that record was written: the shared fleet was saturated.
 
 ## Required samples
 
@@ -67,19 +67,30 @@ The report emits one CSV row for each of the ten sampled cases and reconciles it
 | Column | Meaning |
 |---|---|
 | `seeds`, `ran` | Required seeds, and how many of them have a run on record |
-| `passed`, `failed`, `pending`, `missing` | Every required seed is in exactly one: it passed, failed in any of its runs, needs a longer window, or has no run. `failures` is all but `passed` |
+| `passed`, `failed`, `pending`, `missing` | Every required seed is in exactly one: it passed, failed in any of its runs (an earlier report's included), waits for a longer window or for a run an earlier report graded, or has no run. `failures` is all but `passed` |
 | `extra`, `extra_seeds`, `extra_failed_seeds` | Seeds on record that are not required. A failed one still blocks the campaign |
 | `extension`, `extension_triggers` | `outstanding` or `fulfilled` once an adaptive trigger has fired, and the measures that fired it. `seeds` is then 200 |
+| `next_stop_us` | The window later seeds of this case must take, from every run that needed a longer one |
+| `uncollected_runs` | Runs an earlier report graded that are absent now or measure differently, as `seed@stop:grade`. Any of them blocks the campaign |
 | `control_repeat` | `required` when a measure has zero spread, `done` with `--repeat-control` |
 | `worst_q_*`, `worst_overlap_*` | Largest charge and overlap measured in any run, failed or pending included, with seed, direction and edge time |
 | `gap_hl_*`, `q_hl_*`, `gap_lh_*`, `q_lh_*` | Minimum gap and maximum charge per direction (`hl` is HS-off → LS-on, `lh` is LS-off → HS-on): mean, sample standard deviation, worst sample with its seed and that edge's own time, case and worst-sample margins in absolute units and in standard deviations, and whether the trigger fires (`extend`) |
 
 Values are in seconds and coulombs, as in the sample JSON. The spread covers every required sample with a complete, final measurement. That includes one that failed on a fully measured edge, and excludes one still pending a longer window.
 
-**Extensions.** The trigger is tested on the planned 25 or 50 seeds and again on every completed sample, so later samples cannot dilute it away. Once it has fired, seeds 1–200 stay required in every later report. The obligation is read from the reports retained under `results/*/report.json`, from any file given with `--prior`, and from the report that `--json` is about to replace. Pass `--prior` for an earlier report that is not committed. The report covers the ten sampled tuples only: a dropped tuple that leaves DR-0002's matched envelope must first be added to `select_cases.py`.
+**Extensions.** The trigger is tested on the planned 25 or 50 seeds and again on every completed sample, so later samples cannot dilute it away. Once it has fired, seeds 1–200 stay required in every later report. The report covers the ten sampled tuples only: a dropped tuple that leaves DR-0002's matched envelope must first be added to `select_cases.py`.
+
+**Earlier reports bind later ones.** They are the reports retained under `results/*/report.json`, any file given with `--prior`, and the report that `--json` is about to replace. Pass `--prior` for an earlier report that is not committed. Each new report carries forward what it read, so replacing one loses nothing:
+
+- A fired trigger keeps its seeds required.
+- Every run an earlier report graded, control or sample, must be collected again with the same measurements. Pass its directory too; the retained samples are unpacked as in their record's reproduction steps. Wall time and host may differ.
+- A failure stands. Leaving the failed run out, or replacing it with a clean one at the same or a longer stop, does not clear it. Leaving out a longer run that has yet to settle does not promote the shorter one.
+- Once a run of a case needs a longer window, every seed first reported after that takes at least the next stop (`min_stop_us` in the run rows), and stays pending at a shorter one. The run files hold no submission time, so the order is that of the reports: write one after calibration and before the remaining seeds are collected.
+
+**Edge evidence.** A run is credited only if `edge_rows` holds the whole sequence for its window: one HS-off and then one LS-off edge in every period, each complete, settled and with a finite time, charge and gap. The edge counts, largest charge with its time and shortest gap must equal the run's summaries, or the report refuses the file. This applies to shorter runs and controls too. The rows do not carry overlap, so its per-edge maximum comes from the summary alone, next to the whole-trace total.
 
 **Controls and baselines.** The campaign needs the matched `ff_p125_v315_i250` control at 173.045 µs, which must repeat and reproduce that tuple's revised-stage full-length charge maximum, time and gaps to the precision the records report (0.01 pC, 0.1 ps, 1 ns). Any other matched control on record must pass the same check. Every sampled tuple also needs its revised-stage baseline. Three are still missing.
 
-`--samples` writes one row per run on record with its stop and verdict. A run that timed out or stopped before it could be scored keeps its row, with the unavailable measurements blank (`null` in the JSON). A sample is graded on its longest run, and a failing edge in a shorter one still fails it.
+`--samples` writes one row per run on record with its stop, whether that run alone needs a longer window (`needs_longer`), and the sample's verdict. A run that timed out or stopped before it could be scored keeps its row, with the unavailable measurements blank (`null` in the JSON). A sample is graded on its longest run, and a failing edge in a shorter one still fails it.
 
-The report writes every output, lists each reason the campaign does not pass on stderr and under `blockers` in the JSON, and exits 1 if there is any. It refuses duplicate results, mixed model controls, stops off the ladder and damaged decks. Each executed deck must match, line for line apart from PDK install paths, the deck this checkout writes for that tuple, seed and stop.
+The report writes every output, lists each reason the campaign does not pass on stderr and under `blockers` in the JSON, and exits 1 if there is any. It refuses duplicate results, mixed model controls, stops off the ladder, damaged decks and edge rows that contradict their summaries. Each executed deck must match, line for line apart from PDK install paths, the deck this checkout writes for that tuple, seed and stop.
