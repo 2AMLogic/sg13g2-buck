@@ -39,7 +39,7 @@ The `gear` integration and tight tolerances in `tb.json` are needed for converge
 
 [`pvt-grid/`](pvt-grid/README.md): the 135-tuple full-filter grid of milestone B, with stress, edges, loss and rated-load current traces. The [grid record](pvt-grid/records/20261231-134500-83323b2.md) lists out-of-envelope and non-convergent tuples. The [follow-up record](pvt-grid/records/20261231-155149-bfacaf3.md) completes the two non-convergent ones with a looser solver tolerance.
 
-[`mismatch/`](mismatch/README.md) exercises fixed MOS mismatch seeds on the selected full-filter grid and reconciles coverage against all 27,000 required samples. The [pilot record](mismatch/records/20261231-190932-a8475d5.md) reports two startup hold-off failures in six sampled transients and estimates the full campaign cost.
+[`mismatch/`](mismatch/README.md) exercises fixed MOS mismatch seeds on the selected full-filter grid and reports coverage against the original 27,000-sample matrix. The [pilot record](mismatch/records/20261231-190932-a8475d5.md) reports two startup hold-off failures in six sampled transients and estimates the full campaign cost. [DR-0002](../spec/decision-records/DR-0002-mismatch-sampling.md) replaces that matrix with 375 seeded samples and one matched control, on merge of the pull request that carries it. No campaign run may start before that merge.
 
 [`holdoff/`](holdoff/README.md): start-up hold-off of both power switches over the 135 tuples, with and without the high-side keeper `Rkhq`. The [record](holdoff/records/20261231-205500-918a4f0.md) reports the defect it fixes.
 
