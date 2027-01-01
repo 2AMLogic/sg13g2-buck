@@ -89,9 +89,9 @@ def mismatch_case(name: str, seed: int) -> dict:
     return {**selected_cases()[name], "tuple_id": name, "id": f"{name}-s{seed:03}", "seed": seed}
 
 
-def planned(case: dict, text: str):
+def planned(case: dict, text: str, stop: float = STOP):
     tb = screen.load_testbench(screen.NOMINAL)
-    analyses = [f"tran 1n {STOP * 1e6:.4f}u 0 {case['max_step_ns']:g}n"]
+    analyses = [f"tran 1n {stop * 1e6:.4f}u 0 {case['max_step_ns']:g}n"]
     spec = {**json.loads((screen.NOMINAL / "tb.json").read_text())["commutation"],
             "settled_from_s": SETTLED, "command_threshold_v": case["vdd12"] / 2}
     # Later .options lines override the testbench's, so a retry states only what differs.
@@ -105,12 +105,13 @@ def planned(case: dict, text: str):
     return tb, analyses, spec, plan
 
 
-def write_deck(case: dict, outdir: Path, pdk: Pdk | None = None) -> Path:
+def compose_case(case: dict, text: str, path: Path, pdk: Pdk | None = None,
+                 stop: float = STOP):
+    """Write the deck of circuit ``text`` to ``path``; return what is needed to score it."""
     pdk = pdk or find_pdk()
-    text = checkpoint.circuit(case)
-    tb, analyses, _, plan = planned(case, text)
+    tb, analyses, spec, plan = planned(case, text, stop)
     tb.analyses, tb.measure = analyses, {}
-    fragment = (outdir / f"{case['id']}.fragment").resolve()
+    fragment = path.with_name(f"{case['id']}.fragment").resolve()
     fragment.write_text(text)
     tb.netlist, tb.netlist_bytes, tb.frozen_netlist = fragment, None, None
     corner = CORNERS[case["corner"]]
@@ -122,8 +123,14 @@ def write_deck(case: dict, outdir: Path, pdk: Pdk | None = None) -> Path:
                         pre_control=plan.save_lines)
     deck = screen.once(deck, f'.include "{fragment}"', text)
     fragment.unlink()
-    path = outdir / f"{case['id']}.spice"
     path.write_text(deck)
+    return spec, plan
+
+
+def write_deck(case: dict, outdir: Path, pdk: Pdk | None = None) -> Path:
+    """The full-length deck of the stage as designed, ``outdir/<id>.spice``."""
+    path = outdir / f"{case['id']}.spice"
+    compose_case(case, checkpoint.circuit(case), path, pdk)
     return path
 
 
