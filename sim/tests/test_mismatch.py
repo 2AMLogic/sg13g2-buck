@@ -157,11 +157,21 @@ def test_every_edge_of_the_window_must_be_measured_in_order():
         assert report.needs_longer(run, STOP) is None  # no window conclusion from it either
 
 
+def test_record_ids_are_not_dated_before_their_fleet_jobs():
+    """A hand-typed year once filed the calibration a year before the pilot it follows."""
+    found = [*report.RECORDS.glob("*/attempts.json")]
+    assert found
+    for path in found:
+        submitted = json.loads(path.read_text())["submitted"]  # e.g. 2027-01-01T20:02Z
+        assert path.parent.name[:13] >= submitted.replace("-", "").replace(":", "").replace("T", "-")[:13], path
+        assert (report.HERE / f"records/{path.parent.name}.md").is_file()
+
+
 @pytest.mark.parametrize("name", ["ff_m40_v315_i250", "ff_p125_v315_i0", "ff_p125_v315_i250", "fs_p125_v315_i250",
                                   "sf_p125_v315_i250", "sf_p27_v300_i0", "tt_p125_v315_i250"])
 def test_retained_samples_are_credited_only_as_their_edges_read(name):
     """Any edge row that its own summary does not reflect takes the credit away."""
-    record = report.HERE / f"results/20260101-200226-1bb8be6/samples/{name}-s001.json.gz"
+    record = report.HERE / f"results/20270101-200226-1bb8be6/samples/{name}-s001.json.gz"
     run = json.loads(gzip.decompress(record.read_bytes()))
     assert report.edge_mismatch(run) is None and report.grade(run, STOP) == "measured"
     rows = run["edge_rows"]
@@ -822,7 +832,7 @@ def test_cli_zero_spread_needs_a_repeated_live_control(campaign, tmp_path):
 
 
 def test_each_extremum_carries_its_own_edge_and_failures_stay_visible():
-    record = report.HERE / "results/20260101-200226-1bb8be6/samples/ff_p125_v315_i250-s001.json.gz"
+    record = report.HERE / "results/20270101-200226-1bb8be6/samples/ff_p125_v315_i250-s001.json.gz"
     run = json.loads(gzip.decompress(record.read_bytes()))
     found = report.measures(run)
     assert found["ls_off_hs_on"]["gap_at_s"] == pytest.approx(120.4981e-6)
