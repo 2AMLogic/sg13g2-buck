@@ -176,3 +176,12 @@ def test_holdoff_without_a_measurement_is_not_counted_as_held_off():
     assert "Recorded in 1 of 2" in text
     assert "before the first command: 1 (`a`)" in text
     assert "Recorded in 0 of 1" in "\n".join(grid_report.holdoff_section({"b": {}}))
+
+
+def test_compare_names_the_tuples_that_only_one_set_scored(tmp_path):
+    first = Path(grid.HERE) / "results" / "20261231-134500-83323b2"
+    second = Path(grid.HERE) / "results" / "20261231-155149-bfacaf3"
+    text = "\n".join(grid_report.compare(first, second))
+    assert text.startswith("133 of 135 tuples are scored in both sets.")
+    assert "Scored only in new: `fs_m40_v300_i0`, `sf_p27_v300_i0`." in text
+    assert "| pin VIN min (V) | +0 | +0 |" in text
