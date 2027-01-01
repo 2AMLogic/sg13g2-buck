@@ -4,7 +4,7 @@ Milestone C of [issue #3](https://github.com/2AMLogic/sg13g2-buck/issues/3) appl
 
 The [six-sample pilot](records/20261231-190932-a8475d5.md) completed 7,248 commutations across all five process corners. Two samples turned the high-side switch on during the supply ramp while both PWM commands were low. All measured edges had zero local overlap and at most 108.49 pC of direct charge. The [coverage table](results/20261231-190932-a8475d5/coverage.csv) counts the other 26,994 samples of the original 135 × 200 matrix as missing. The record also gives full-matrix runtime and cost estimates.
 
-The [first calibration samples](records/20260101-200226-1bb8be6.md), seed 1 of `ff_p125_v315_i250` and `fs_p125_v315_i250` at 173.045 µs, completed with zero overlap and 108.52 and 93.98 pC but neither repeats on its quiet edge (6.81 and 7.25 ps of gap spread against 2 ps), so both need a longer window. Eight calibration samples and the matched control had not launched when that record was written: the shared fleet was saturated.
+The [first calibration samples](records/20260101-200226-1bb8be6.md), seed 1 of `ff_p125_v315_i250` and `fs_p125_v315_i250` at 173.045 µs, completed with zero overlap and 108.52 and 93.98 pC but neither repeats on its quiet edge (6.81 and 7.25 ps of gap spread against 2 ps), so both need a longer window. When that record was written the shared fleet was saturated: `sf_p125_v315_i250` was running, and the other seven calibration samples and the matched control had not launched.
 
 ## Required samples
 
@@ -16,7 +16,7 @@ No campaign run may start before DR-0002 merges (operator direction of 2027-01-0
 
 ## Model and stimulus
 
-Each sample runs the selected [stage](../../design/buck_stage.spice) from zero to 305.045 µs, with 7 ns / 2 ns commanded dead times and 120 µs soft start. Supply, load, duty and solver settings come directly from B’s [135 retained case definitions](../pvt-grid/results/20261231-155149-bfacaf3/cases.json.gz). Three tuples inherit a 0.5 ns maximum step. Two no-load mixed-corner tuples inherit the [selected retry tolerance](../pvt-grid/records/20261231-155149-bfacaf3.md). Source settings and measured package-pin VIN remain separate in the sample JSON.
+Each sample runs the selected [stage](../../design/buck_stage.spice) from zero to 173.045 µs, or to a later stop on DR-0002's ladder (at most 305.045 µs) if it has not settled, with 7 ns / 2 ns commanded dead times and 120 µs soft start. Supply, load, duty and solver settings come directly from B’s [135 retained case definitions](../pvt-grid/results/20261231-155149-bfacaf3/cases.json.gz). Three tuples inherit a 0.5 ns maximum step. Two no-load mixed-corner tuples inherit the [selected retry tolerance](../pvt-grid/records/20261231-155149-bfacaf3.md). Source settings and measured package-pin VIN remain separate in the sample JSON.
 
 The deck loads `mos_<corner>_mismatch` in both MOS libraries and sets `.options seed=k` before circuit elaboration. All 40 stage instances inherit `mm_ok=1` from the four pinned IHP wrappers. Device order and dimensions come verbatim from the stage in every sample. Each result records the order, seed, deck hash, PDK version, OSDI hashes and simulator version.
 
@@ -62,4 +62,24 @@ The pilot measured the stage without `Rkhq`, the keeper that now holds the high-
 
 Each completed waveform at the sampled window contains 340 HS-off and 340 LS-off commutations. The scorer integrates charge separately for each edge, checks interpolated threshold overlap at both edges and over the whole trace, validates hold-off, and compares every edge against zero overlap and 0.25 nC. The existing terminal monitor scores every stage MOS at every solver step. Missing gate transitions, incomplete measurements, failed starts, solver stops and VGS magnitude violations fail a sample. Unsupported device ratings stay unqualified. Settled regulation is not reported: DR-0002 drops it from this row.
 
-The report emits one CSV row for each of the ten sampled cases and expects the record's seeds of each. `failed_runs` counts samples with a failing edge in any of their runs, `pending` counts samples whose longest run still needs a longer window, `missing` counts unrecorded seeds, and `failures` includes all three. For each edge direction (`hl` is HS-off → LS-on, `lh` is LS-off → HS-on) a row gives the mean, sample standard deviation and worst sample of the minimum gap and maximum charge over the samples that pass, in seconds and coulombs as in the sample JSON, with the worst sample's seed and edge time, the case margin in standard deviations, and whether the adaptive trigger fired (`extend`, or `zero_spread` when the sigma margin is undefined and the live-model control must be repeated). `--samples` writes one row per run on record with its stop and verdict. A sample is graded on its longest run; a failing edge in a shorter one still fails it. The matched control must repeat and reproduce its tuple's revised-stage full-length charge maximum, time and gaps to the precision the records report (0.01 pC, 0.1 ps, 1 ns). The report exits 1 for any failed, pending or missing sample, a failed or absent control, or any adaptive trigger. It refuses duplicate results, mixed model controls, stops off the ladder and damaged decks. Each executed deck must match, line for line apart from PDK install paths, the deck this checkout writes for that tuple, seed and stop.
+The report emits one CSV row for each of the ten sampled cases and reconciles it against the seed numbers the record requires, so an extra seed never stands in for a failed or absent one.
+
+| Column | Meaning |
+|---|---|
+| `seeds`, `ran` | Required seeds, and how many of them have a run on record |
+| `passed`, `failed`, `pending`, `missing` | Every required seed is in exactly one: it passed, failed in any of its runs, needs a longer window, or has no run. `failures` is all but `passed` |
+| `extra`, `extra_seeds`, `extra_failed_seeds` | Seeds on record that are not required. A failed one still blocks the campaign |
+| `extension`, `extension_triggers` | `outstanding` or `fulfilled` once an adaptive trigger has fired, and the measures that fired it. `seeds` is then 200 |
+| `control_repeat` | `required` when a measure has zero spread, `done` with `--repeat-control` |
+| `worst_q_*`, `worst_overlap_*` | Largest charge and overlap measured in any run, failed or pending included, with seed, direction and edge time |
+| `gap_hl_*`, `q_hl_*`, `gap_lh_*`, `q_lh_*` | Minimum gap and maximum charge per direction (`hl` is HS-off → LS-on, `lh` is LS-off → HS-on): mean, sample standard deviation, worst sample with its seed and that edge's own time, case and worst-sample margins in absolute units and in standard deviations, and whether the trigger fires (`extend`) |
+
+Values are in seconds and coulombs, as in the sample JSON. The spread covers every required sample with a complete, final measurement. That includes one that failed on a fully measured edge, and excludes one still pending a longer window.
+
+**Extensions.** The trigger is tested on the planned 25 or 50 seeds and again on every completed sample, so later samples cannot dilute it away. Once it has fired, seeds 1–200 stay required in every later report. The obligation is read from the reports retained under `results/*/report.json`, from any file given with `--prior`, and from the report that `--json` is about to replace. Pass `--prior` for an earlier report that is not committed. The report covers the ten sampled tuples only: a dropped tuple that leaves DR-0002's matched envelope must first be added to `select_cases.py`.
+
+**Controls and baselines.** The campaign needs the matched `ff_p125_v315_i250` control at 173.045 µs, which must repeat and reproduce that tuple's revised-stage full-length charge maximum, time and gaps to the precision the records report (0.01 pC, 0.1 ps, 1 ns). Any other matched control on record must pass the same check. Every sampled tuple also needs its revised-stage baseline. Three are still missing.
+
+`--samples` writes one row per run on record with its stop and verdict. A run that timed out or stopped before it could be scored keeps its row, with the unavailable measurements blank (`null` in the JSON). A sample is graded on its longest run, and a failing edge in a shorter one still fails it.
+
+The report writes every output, lists each reason the campaign does not pass on stderr and under `blockers` in the JSON, and exits 1 if there is any. It refuses duplicate results, mixed model controls, stops off the ladder and damaged decks. Each executed deck must match, line for line apart from PDK install paths, the deck this checkout writes for that tuple, seed and stop.
