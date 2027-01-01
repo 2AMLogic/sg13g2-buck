@@ -157,8 +157,8 @@ def test_every_edge_of_the_window_must_be_measured_in_order():
         assert report.needs_longer(run, STOP) is None  # no window conclusion from it either
 
 
-@pytest.mark.parametrize("name", ["ff_m40_v315_i250", "ff_p125_v315_i250", "fs_p125_v315_i250",
-                                  "sf_p125_v315_i250", "tt_p125_v315_i250"])
+@pytest.mark.parametrize("name", ["ff_m40_v315_i250", "ff_p125_v315_i0", "ff_p125_v315_i250", "fs_p125_v315_i250",
+                                  "sf_p125_v315_i250", "sf_p27_v300_i0", "tt_p125_v315_i250"])
 def test_retained_samples_are_credited_only_as_their_edges_read(name):
     """Any edge row that its own summary does not reflect takes the credit away."""
     record = report.HERE / f"results/20260101-200226-1bb8be6/samples/{name}-s001.json.gz"
