@@ -30,7 +30,10 @@ TRACE = SIM / "nominal-switching/corners/20261231-101659-96db7d9/tt_27c_3.00v.ed
 
 # DR-0002 decision constants.
 STOP_S = 173.045e-6          # per-sample stop time
-B_STOP_S = 305.045e-6        # milestone B's stop time
+STOP_STEP_S = 20e-6          # a sample that does not repeat is rerun this much longer
+STOP_EXTENSIONS = 7          # ... up to seven times, then once more at B's stop
+B_STOP_S = 305.045e-6        # milestone B's stop time, the longest a sample may run
+STOP_LADDER_S = tuple((173.045 + 20 * k) * 1e-6 for k in range(STOP_EXTENSIONS)) + (B_STOP_S,)
 T_EN_S = 3e-6                # first command pulse; graded periods start here
 SOFT_S = 120e-6              # commanded soft start, so it ends at T_EN + SOFT_S
 SOFT_END_S = T_EN_S + SOFT_S
@@ -112,6 +115,39 @@ def repeats(edges, stop_s, periods=SETTLED_PERIODS):
     """DR-0002's settled-repetition test for one run, both edge directions."""
     return all(s is not None and s[0] <= SETTLED_Q_C and s[1] <= SETTLED_GAP_S
                for s in settled_spread(edges, stop_s, periods).values())
+
+
+def stop_index(stop_s):
+    """Position of a stop time on the window ladder, or None if it is not on it."""
+    return next((k for k, s in enumerate(STOP_LADDER_S) if math.isclose(stop_s, s, rel_tol=1e-9)),
+                None)
+
+
+def graded(edges, kind, field, pick):
+    """The edge of one direction holding a run's extremum, or None if none is measured."""
+    measured = [e for e in edges if e["kind"] == kind and finite(e["command_off_s"])
+                and finite(e.get(field))]
+    return pick(measured, key=lambda e: e[field], default=None)
+
+
+def extend_reason(edges, stop_s, periods=SETTLED_PERIODS):
+    """Why a run stopping at ``stop_s`` must be rerun longer, or None if it may be graded.
+
+    Besides failing the repetition test, a run is extended when its whole-run
+    charge maximum on the binding edge, or its shortest gap in either direction,
+    falls inside the last periods, where a longer run could still exceed it.
+    """
+    if not repeats(edges, stop_s, periods):
+        return "does not repeat"
+    if stop_index(stop_s) == len(STOP_LADDER_S) - 1:
+        return None
+    start = settled_from(stop_s, periods)
+    for kind, field, pick in ((BINDING, "q_c", max), (BINDING, "dead_time_s", min),
+                              (QUIET, "dead_time_s", min)):
+        edge = graded(edges, kind, field, pick)
+        if edge is not None and edge["command_off_s"] >= start:
+            return f"whole-run {field} of {kind} falls in the last {periods} periods"
+    return None
 
 
 def load(path):

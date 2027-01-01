@@ -4,12 +4,15 @@
     grid.py list                          # the 135 case ids
     grid.py run ID OUTDIR [--keep-wave]   # deck, ngspice, score; drops the waveform
     grid.py score ID WAVE OUTDIR          # score an existing deterministic waveform
-    grid.py run ID OUTDIR --mismatch-seed K  # one milestone C sample, in its own directory
+    grid.py run ID OUTDIR --mismatch-seed K --stop-us US  # one DR-0002 sample, in its own directory
+    grid.py run ID OUTDIR --stop-us US                   # that tuple's matched truncation control
 
 ``run`` is what one batch job executes (see README.md). The raw waveform is
 about 3 GB per case, so it is scored where it is made: each case leaves
 ``OUTDIR/<id>.json``, the deck, the solver log and, at 250 mA, a short current
-trace ``<id>.currents.csv.gz``.
+trace ``<id>.currents.csv.gz``. A DR-0002 run stops on the record's window
+ladder, keeps every scored edge instead of the settled regulation, and lands
+in ``OUTDIR/<id>/<id>.json``.
 """
 
 from __future__ import annotations
@@ -45,6 +48,9 @@ from harness.corners import CORNERS, PvtPoint, mos_mismatch  # noqa: E402
 from harness.pdk import Pdk, find_pdk  # noqa: E402
 from harness.runner import compose_deck, ngspice_version  # noqa: E402
 
+sys.path.insert(0, str(SIM / "mismatch"))
+import select_cases as dr2  # noqa: E402  (DR-0002's sampled campaign: cases and window)
+
 bench = screen.bench
 STOP = bench.T_STOP                       # 305.045 us, the long nominal run
 SETTLED = 205e-6                          # 200 periods: SETTLED .. END
@@ -56,6 +62,8 @@ CURRENTS = ("i(lpv)", "i(lpg)", "i(vin)", "i(bdrv)", "i(bneg)", "i(bcas)", "i(vd
 NODES = ("v(pvin)", "v(vout)", "v(src)", "v(vdrvs)", "v(vnegs)", "v(vcass)", "v(vdd12s)")
 TRACE_PERIODS = 2                         # retained settled periods at rated load
 TRACE_PEAK = (0.5e-6, 0.5e-6)             # around the largest inductor current
+#: Per-edge fields a DR-0002 run keeps, for settled repetition and window extension.
+EDGE_ROWS = ("kind", "command_off_s", "q_c", "dead_time_s", "gates_settled", "status")
 
 
 def tag(corner: str, temp: float, vin: float, load: float) -> str:
@@ -83,17 +91,59 @@ def selected_cases() -> dict:
         return {name: result["case"] for name, result in json.load(handle).items()}
 
 
-def mismatch_case(name: str, seed: int) -> dict:
+def ladder_stop(stop_s: float) -> float:
+    """A DR-0002 stop time, checked against the record's window ladder."""
+    if not isinstance(stop_s, (int, float)) or dr2.stop_index(stop_s) is None:
+        raise ValueError(f"stop {stop_s!r} s is not on the DR-0002 window ladder "
+                         f"({', '.join(f'{s * 1e6:g}' for s in dr2.STOP_LADDER_S)} us)")
+    return float(stop_s)
+
+
+def mismatch_case(name: str, seed: int, stop_s: float | None = None) -> dict:
+    """One milestone C sample: B's recorded case, with mismatch and maybe a shorter window.
+
+    Without ``stop_s`` the sample runs B's whole window, as the pilot did.
+    """
     if type(seed) is not int or not 1 <= seed <= 200:
         raise ValueError("mismatch seed must be an integer from 1 through 200")
-    return {**selected_cases()[name], "tuple_id": name, "id": f"{name}-s{seed:03}", "seed": seed}
+    case = {**selected_cases()[name], "tuple_id": name, "id": f"{name}-s{seed:03}", "seed": seed}
+    if stop_s is not None:
+        case["stop_s"] = ladder_stop(stop_s)
+    return case
 
 
-def planned(case: dict, text: str, stop: float = STOP):
+def control_case(name: str, stop_s: float) -> dict:
+    """DR-0002's matched truncation control: B's case of one tuple at a ladder stop."""
+    return {**selected_cases()[name], "tuple_id": name, "id": f"{name}-ctl",
+            "stop_s": ladder_stop(stop_s)}
+
+
+def sampled(case: dict) -> bool:
+    """A DR-0002 campaign run (seeded sample or matched control), graded per edge."""
+    return "tuple_id" in case
+
+
+def settled_from(stop: float) -> float:
+    """Where the window counted as settled begins, for a run stopping at ``stop``.
+
+    Milestone B keeps its 200 settled periods. A DR-0002 run keeps the periods
+    that must repeat before its stop.
+    """
+    if stop >= END:
+        return SETTLED
+    return stop - dr2.TAIL_S - dr2.SETTLED_PERIODS * dr2.PERIOD_S
+
+
+def planned(case: dict, text: str, stop: float | None = None):
+    """The testbench, analysis, commutation spec and stress plan of one case's deck.
+
+    ``stop`` overrides the case's own stop time; the settled window follows it.
+    """
+    stop = case["stop_s"] if stop is None else stop
     tb = screen.load_testbench(screen.NOMINAL)
     analyses = [f"tran 1n {stop * 1e6:.4f}u 0 {case['max_step_ns']:g}n"]
     spec = {**json.loads((screen.NOMINAL / "tb.json").read_text())["commutation"],
-            "settled_from_s": SETTLED, "command_threshold_v": case["vdd12"] / 2}
+            "settled_from_s": settled_from(stop), "command_threshold_v": case["vdd12"] / 2}
     # Later .options lines override the testbench's, so a retry states only what differs.
     tb.options = [*tb.options, *case.get("solver_options", ())]
     plan = gate_stress.plan(
@@ -106,7 +156,7 @@ def planned(case: dict, text: str, stop: float = STOP):
 
 
 def compose_case(case: dict, text: str, path: Path, pdk: Pdk | None = None,
-                 stop: float = STOP):
+                 stop: float | None = None):
     """Write the deck of circuit ``text`` to ``path``; return what is needed to score it."""
     pdk = pdk or find_pdk()
     tb, analyses, spec, plan = planned(case, text, stop)
@@ -238,7 +288,18 @@ def stress_of(report: dict) -> dict:
             for r in report["devices"]}
 
 
+def edge_rows(edges) -> list:
+    """Every commutation with the fields settled repetition and extension grade."""
+    return [{k: e.get(k) for k in EDGE_ROWS} for e in edges]
+
+
 def score_case(case: dict, wave: Path, outdir: Path, out: dict) -> None:
+    """Score one transient: whole-run and per-phase edge extrema, stress and hold-off.
+
+    A milestone B case also reports its settled regulation and, at rated load,
+    a current trace. A DR-0002 run instead keeps every edge, which is what its
+    repetition test needs, and reports no settled regulation.
+    """
     text = checkpoint.circuit(case)
     _, _, spec, plan = planned(case, text)
     held = {}
@@ -249,10 +310,13 @@ def score_case(case: dict, wave: Path, outdir: Path, out: dict) -> None:
         startup["vin_pins"].pop("late", None)
         startup.pop("vout_late_v")
         held.update(startup)
-        held["settled"] = extras(case, time, series, plan.devices)
-        if case["load_a"] == 0.25:
-            held["trace"] = trace(outdir / f"{case['id']}.currents.csv.gz", time, series,
-                                  plan.devices, series["i(vmil)"])
+        if sampled(case):
+            held["edge_rows"] = edge_rows(com["edges"])
+        else:
+            held["settled"] = extras(case, time, series, plan.devices)
+            if case["load_a"] == 0.25:
+                held["trace"] = trace(outdir / f"{case['id']}.currents.csv.gz", time, series,
+                                      plan.devices, series["i(vmil)"])
         worst = {}
         for kind in ("hs_off_ls_on", "ls_off_hs_on"):
             chosen = [e for e in com["edges"] if e["kind"] == kind and "q_c" in e]
@@ -299,6 +363,9 @@ def main() -> int:
         else:
             p.add_argument("--mismatch-seed", type=int, metavar="1..200",
                            help="run one milestone C sample in a fresh seed-specific directory")
+            p.add_argument("--stop-us", type=float, metavar="DR2", dest="stop_us",
+                           help="stop time in us on the DR-0002 ladder; required with "
+                                "--mismatch-seed, and alone it runs the matched control")
         p.add_argument("outdir", type=Path)
         p.add_argument("--keep-wave", action="store_true")
         p.add_argument("--max-step-ns", type=float,
@@ -313,19 +380,27 @@ def main() -> int:
 
     outdir = args.outdir.resolve()
     seed = getattr(args, "mismatch_seed", None)
-    if seed is None:
+    stop_us = getattr(args, "stop_us", None)
+    if seed is not None and stop_us is None:
+        parser.error("--mismatch-seed needs --stop-us on the DR-0002 window ladder")
+    stop_s = ladder_stop(stop_us * 1e-6) if stop_us is not None else None
+    campaign = stop_s is not None
+    if campaign:
+        if args.option or args.max_step_ns is not None:
+            parser.error("a DR-0002 run keeps the selected grid solver settings")
+        if seed is None:
+            case = control_case(args.id, stop_s)
+        else:
+            case = mismatch_case(args.id, seed, stop_s)
+        outdir = outdir / case["id"]
+        outdir.mkdir(parents=True, exist_ok=False)
+    else:
         case = make_case(args.id)
         if args.max_step_ns is not None:
             case["max_step_ns"] = args.max_step_ns
         if args.option:
             case["solver_options"] = args.option
         outdir.mkdir(parents=True, exist_ok=True)
-    else:
-        if not 1 <= seed <= 200 or args.option or args.max_step_ns is not None:
-            parser.error("use seeds 1..200 with the selected grid solver settings")
-        case = mismatch_case(args.id, seed)
-        outdir = outdir / case["id"]
-        outdir.mkdir(parents=True, exist_ok=False)
     name = case["id"]
     pdk = find_pdk()
     deck = write_deck(case, outdir)
@@ -336,7 +411,7 @@ def main() -> int:
                            for n in pdk.osdi_rel},
            "ngspice": ngspice_version(),
            "instance": os.environ.get("EDA_INSTANCE_TYPE", platform.node())}
-    if seed is not None:
+    if campaign:
         drifts = toolchain.check(pdk.version, out["ngspice"], platform.python_version())
         if drifts:
             raise SystemExit("\n".join(map(str, drifts)))
@@ -344,13 +419,14 @@ def main() -> int:
             out["source_commit"] = subprocess.check_output(
                 ["git", "rev-parse", "HEAD"], cwd=SIM, text=True).strip()
         out["device_order"] = [d.name for d in gate_stress.devices(deck.read_text())]
-        out["sections"] = list(mos_mismatch(CORNERS[case["corner"]]).sections)
+        corner = CORNERS[case["corner"]]
+        out["sections"] = list((mos_mismatch(corner) if seed is not None else corner).sections)
     began = clock.monotonic()
     wave = getattr(args, "wave", None)
     scratch = None
     if args.command == "run":
         work = outdir.parent / f"work-{name}"
-        if seed is not None:
+        if campaign:
             work = outdir
             if not args.keep_wave:
                 # A Spot partial-output snapshot must not upload the multi-GB raw file.
@@ -384,9 +460,9 @@ def main() -> int:
     out["total_s"] = round(clock.monotonic() - began, 1)
     out["scorer_peak_rss_kb"] = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
     result = outdir / f"{name}.json"
-    target = result.with_suffix(".json.tmp") if seed is not None else result
+    target = result.with_suffix(".json.tmp") if campaign else result
     target.write_text(json.dumps(out, indent=1) + "\n")
-    if seed is not None:
+    if campaign:
         target.replace(result)
     if scratch is not None:
         scratch.cleanup()
