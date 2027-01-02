@@ -377,7 +377,7 @@ EDGE_S = 100e-9
 SETTLE_S, HALF_S = 150e-6, 100e-6      # start-up settling, time between load edges
 PHASES = (0.0, 0.25, 0.5, 0.75)        # load edge position in the switching period
 BAND_V = 0.006                         # 0.5 % of VOUT around the final mean
-MAX_STEP_NS = 2.0
+MAX_STEP_NS = 0.5
 
 
 def converter(tag, switching, cand, case, op, rload, ctrl=None):
