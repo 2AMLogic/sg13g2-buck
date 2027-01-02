@@ -45,6 +45,8 @@ The `gear` integration and tight tolerances in `tb.json` are needed for converge
 
 [`power-budget/`](power-budget/README.md): the preliminary resistance and EM budget of milestone D, calculated from the grid's rated-load currents and an assumed floorplan. The [budget record](power-budget/records/20261231-162608-eef7cff.md) lists the allocation it breaks and the items pending qualification.
 
+[`loop-study/`](loop-study/README.md): behavioral sizing of the voltage-mode type III compensation over 144 filter, line, output and load cases, with the amplifier requirements and a switching load-step comparison. The [record](loop-study/records/20270102-152538-87a6ca0.md) lists the limiting cases.
+
 [`body-diode/`](body-diode/testbench/tb.json): imposed drain excursions that check the junction current the monitors read from the model against a series bulk ammeter. Not a commutation simulation.
 
 [`smoke/`](smoke/testbench/tb.json): one HV and one LV MOSFET of each polarity and a `cap_cmim`, showing the models load and simulate. Its supplies are bench supplies (2.5 V for HV, 1.2 V for LV), not `VIN`, and it says nothing about the converter.

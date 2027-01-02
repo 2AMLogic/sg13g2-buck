@@ -1,0 +1,348 @@
+{
+ "candidate": {
+  "r1": 200000.0,
+  "r2": 180000.0,
+  "r3": 4000.0,
+  "c1": 6.8e-11,
+  "c2": 6e-13,
+  "c3": 3e-11,
+  "vref": 0.6,
+  "ramp_v": 0.6,
+  "valley_v": 0.3,
+  "ea_gain": 1000.0,
+  "ea_gbw": 20000000.0,
+  "delay_s": 5e-08
+ },
+ "corners_hz": {
+  "zero1": 13002.854827769226,
+  "zero2": 26005.709655538452,
+  "pole1": 1326291.1924324613,
+  "pole2": 1486659.7353082816,
+  "integrator_unity": 11600.21451107109
+ },
+ "model": {
+  "corner": "tt_p27",
+  "dcr": 0.12,
+  "r_pkg": 0.03,
+  "resistive_load": true
+ },
+ "fsw_hz": 2000000.0,
+ "objectives": {
+  "pm_min_deg": 50.0,
+  "gm_min_db": 10.0,
+  "fc_hz": [
+   58000.0,
+   200000.0
+  ]
+ },
+ "grid_sha256": {
+  "20261231-235400-f7ecd9b": "58f2e4583162d6bb26f5376da89513cef5ed526d17d3f7dcabe316640d2deffe",
+  "20261231-155149-bfacaf3": "8a52c153faa7874e17cf8d4f3a2027ed1a7a1102a25b1adcaf047871c04eec01"
+ },
+ "cases": 144,
+ "sensitivity": {
+  "base": {
+   "pm_deg": {
+    "value": 63.58827763524363,
+    "case": "5.64 uH / 12 uF / 5 mOhm / 2.70 V / 0.90 V / 50 mA"
+   },
+   "gm_db": {
+    "value": 12.42090242734391,
+    "case": "3.76 uH / 8 uF / 5 mOhm / 3.15 V / 0.90 V / 50 mA"
+   },
+   "fc_min": {
+    "value": 66448.5870805646,
+    "case": "5.64 uH / 12 uF / 5 mOhm / 2.70 V / 1.80 V / 250 mA"
+   },
+   "fc_max": {
+    "value": 163292.97077785365,
+    "case": "3.76 uH / 8 uF / 20 mOhm / 3.15 V / 0.90 V / 50 mA"
+   },
+   "i_min_ma": {
+    "value": -0.9672732552732238,
+    "case": "3.76 uH / 8 uF / 5 mOhm / 3.15 V / 1.80 V / 50 mA"
+   },
+   "fail": 0,
+   "unresolved": 0,
+   "ea_min_v": 0.33742452857197064,
+   "ea_max_v": 0.8616030915113642
+  },
+  "FF -40 C switches, DCR 60 mOhm": {
+   "pm_deg": {
+    "value": 60.46966422126427,
+    "case": "5.64 uH / 12 uF / 5 mOhm / 2.70 V / 0.90 V / 50 mA"
+   },
+   "gm_db": {
+    "value": 12.346363369555036,
+    "case": "3.76 uH / 8 uF / 5 mOhm / 3.15 V / 0.90 V / 50 mA"
+   },
+   "fc_min": {
+    "value": 67169.05343934991,
+    "case": "5.64 uH / 12 uF / 5 mOhm / 2.70 V / 1.80 V / 250 mA"
+   },
+   "fc_max": {
+    "value": 163882.44033472895,
+    "case": "3.76 uH / 8 uF / 20 mOhm / 3.15 V / 0.90 V / 50 mA"
+   },
+   "i_min_ma": {
+    "value": -1.054256607915041,
+    "case": "3.76 uH / 8 uF / 5 mOhm / 3.15 V / 1.80 V / 50 mA"
+   },
+   "fail": 0,
+   "unresolved": 0,
+   "ea_min_v": 0.3314815252911646,
+   "ea_max_v": 0.8600337533415163
+  },
+  "SS 125 C switches": {
+   "pm_deg": {
+    "value": 66.38593266288905,
+    "case": "5.64 uH / 12 uF / 5 mOhm / 2.70 V / 0.90 V / 50 mA"
+   },
+   "gm_db": {
+    "value": 12.49018939913511,
+    "case": "3.76 uH / 8 uF / 5 mOhm / 3.15 V / 0.90 V / 50 mA"
+   },
+   "fc_min": {
+    "value": 65499.55109797563,
+    "case": "5.64 uH / 12 uF / 5 mOhm / 2.70 V / 1.80 V / 250 mA"
+   },
+   "fc_max": {
+    "value": 162573.17754235017,
+    "case": "3.76 uH / 8 uF / 20 mOhm / 3.15 V / 0.90 V / 50 mA"
+   },
+   "i_min_ma": {
+    "value": -0.8759333055178495,
+    "case": "3.76 uH / 8 uF / 5 mOhm / 3.15 V / 1.80 V / 50 mA"
+   },
+   "fail": 0,
+   "unresolved": 0,
+   "ea_min_v": 0.34280662840358317,
+   "ea_max_v": 0.8630757388159984
+  },
+  "constant-current load": {
+   "pm_deg": {
+    "value": 62.9135996875913,
+    "case": "5.64 uH / 12 uF / 5 mOhm / 2.70 V / 0.90 V / 50 mA"
+   },
+   "gm_db": {
+    "value": 12.403990957758408,
+    "case": "3.76 uH / 8 uF / 5 mOhm / 3.15 V / 0.90 V / 50 mA"
+   },
+   "fc_min": {
+    "value": 66541.50033899797,
+    "case": "5.64 uH / 12 uF / 5 mOhm / 2.70 V / 1.80 V / 250 mA"
+   },
+   "fc_max": {
+    "value": 163492.849223982,
+    "case": "3.76 uH / 8 uF / 20 mOhm / 3.15 V / 0.90 V / 50 mA"
+   },
+   "i_min_ma": {
+    "value": -0.9672732552732238,
+    "case": "3.76 uH / 8 uF / 5 mOhm / 3.15 V / 1.80 V / 50 mA"
+   },
+   "fail": 0,
+   "unresolved": 0,
+   "ea_min_v": 0.3345830144199177,
+   "ea_max_v": 0.8618911602664342
+  },
+  "delay 100 ns": {
+   "pm_deg": {
+    "value": 62.375191042348945,
+    "case": "5.64 uH / 12 uF / 5 mOhm / 2.70 V / 0.90 V / 50 mA"
+   },
+   "gm_db": {
+    "value": 11.022752768260137,
+    "case": "3.76 uH / 8 uF / 5 mOhm / 3.15 V / 0.90 V / 50 mA"
+   },
+   "fc_min": {
+    "value": 66448.5870805646,
+    "case": "5.64 uH / 12 uF / 5 mOhm / 2.70 V / 1.80 V / 250 mA"
+   },
+   "fc_max": {
+    "value": 163292.97077785365,
+    "case": "3.76 uH / 8 uF / 20 mOhm / 3.15 V / 0.90 V / 50 mA"
+   },
+   "i_min_ma": {
+    "value": -0.9672732552732238,
+    "case": "3.76 uH / 8 uF / 5 mOhm / 3.15 V / 1.80 V / 50 mA"
+   },
+   "fail": 0,
+   "unresolved": 0,
+   "ea_min_v": 0.3333946467300481,
+   "ea_max_v": 0.8650228395479218
+  },
+  "all network C +20%": {
+   "pm_deg": {
+    "value": 62.85071799587915,
+    "case": "3.76 uH / 8 uF / 5 mOhm / 3.15 V / 1.80 V / 50 mA"
+   },
+   "gm_db": {
+    "value": 10.42823199268633,
+    "case": "3.76 uH / 8 uF / 5 mOhm / 3.15 V / 0.90 V / 50 mA"
+   },
+   "fc_min": {
+    "value": 75619.53564575472,
+    "case": "5.64 uH / 12 uF / 5 mOhm / 2.70 V / 1.80 V / 250 mA"
+   },
+   "fc_max": {
+    "value": 196254.9987246365,
+    "case": "3.76 uH / 8 uF / 20 mOhm / 3.15 V / 0.90 V / 50 mA"
+   },
+   "i_min_ma": {
+    "value": -0.9672732552732238,
+    "case": "3.76 uH / 8 uF / 5 mOhm / 3.15 V / 1.80 V / 50 mA"
+   },
+   "fail": 0,
+   "unresolved": 0,
+   "ea_min_v": 0.3204262626949703,
+   "ea_max_v": 0.8801319980286815
+  },
+  "all network C -20%": {
+   "pm_deg": {
+    "value": 55.191924602463985,
+    "case": "5.64 uH / 12 uF / 5 mOhm / 2.70 V / 0.90 V / 50 mA"
+   },
+   "gm_db": {
+    "value": 14.827652378318746,
+    "case": "3.76 uH / 8 uF / 5 mOhm / 3.15 V / 0.90 V / 50 mA"
+   },
+   "fc_min": {
+    "value": 58567.92523268151,
+    "case": "5.64 uH / 12 uF / 20 mOhm / 2.70 V / 1.80 V / 250 mA"
+   },
+   "fc_max": {
+    "value": 133087.56627811873,
+    "case": "3.76 uH / 8 uF / 20 mOhm / 3.15 V / 0.90 V / 50 mA"
+   },
+   "i_min_ma": {
+    "value": -0.9672732552732238,
+    "case": "3.76 uH / 8 uF / 5 mOhm / 3.15 V / 1.80 V / 50 mA"
+   },
+   "fail": 0,
+   "unresolved": 0,
+   "ea_min_v": 0.3565571894026609,
+   "ea_max_v": 0.8399620864548976
+  },
+  "stacked fast: FF -40 C, DCR 60 mOhm, C +20%, delay 100 ns": {
+   "pm_deg": {
+    "value": 57.62824630067492,
+    "case": "3.76 uH / 8 uF / 5 mOhm / 3.15 V / 1.80 V / 50 mA"
+   },
+   "gm_db": {
+    "value": 8.98023603568203,
+    "case": "3.76 uH / 8 uF / 5 mOhm / 3.15 V / 0.90 V / 50 mA"
+   },
+   "fc_min": {
+    "value": 76326.98947436686,
+    "case": "5.64 uH / 12 uF / 5 mOhm / 2.70 V / 1.80 V / 250 mA"
+   },
+   "fc_max": {
+    "value": 196792.0387243699,
+    "case": "3.76 uH / 8 uF / 20 mOhm / 3.15 V / 0.90 V / 50 mA"
+   },
+   "i_min_ma": {
+    "value": -1.054256607915041,
+    "case": "3.76 uH / 8 uF / 5 mOhm / 3.15 V / 1.80 V / 50 mA"
+   },
+   "fail": 12,
+   "unresolved": 0,
+   "ea_min_v": 0.31014378960327516,
+   "ea_max_v": 0.8824025469849954
+  },
+  "stacked slow: FF -40 C, DCR 60 mOhm, C -20%, delay 100 ns": {
+   "pm_deg": {
+    "value": 50.591157337254145,
+    "case": "5.64 uH / 12 uF / 5 mOhm / 2.70 V / 0.90 V / 50 mA"
+   },
+   "gm_db": {
+    "value": 13.35409036911881,
+    "case": "3.76 uH / 8 uF / 5 mOhm / 3.15 V / 0.90 V / 50 mA"
+   },
+   "fc_min": {
+    "value": 59309.986834136,
+    "case": "5.64 uH / 12 uF / 20 mOhm / 2.70 V / 1.80 V / 250 mA"
+   },
+   "fc_max": {
+    "value": 133742.58620412528,
+    "case": "3.76 uH / 8 uF / 20 mOhm / 3.15 V / 0.90 V / 50 mA"
+   },
+   "i_min_ma": {
+    "value": -1.054256607915041,
+    "case": "3.76 uH / 8 uF / 5 mOhm / 3.15 V / 1.80 V / 50 mA"
+   },
+   "fail": 0,
+   "unresolved": 0,
+   "ea_min_v": 0.34786295873708234,
+   "ea_max_v": 0.8406766298469777
+  }
+ },
+ "minimum_gbw_hz": 13320312.5,
+ "type_ii_pm_bound": {
+  "min_deg": 6.23157063117225,
+  "max_deg": 20.711703364676737,
+  "below_objective": 144
+ },
+ "ea_ripple_max_vpp": 0.021699781785254092,
+ "compensator_gain_at_fsw": 7.754802781183995,
+ "f180_max_hz": 968796.1473030883,
+ "reverse_current_cases": {
+  "2.0 MHz": 4,
+  "1.7 MHz": 24
+ },
+ "grid_check": [
+  {
+   "case": "tt_p27_v270_i100",
+   "run": "20261231-155149-bfacaf3",
+   "duty": 0.460914,
+   "vout_grid_v": 1.1972825888950178,
+   "vout_model_v": 1.2012320291888605,
+   "ripple_grid_ma": 71.63975347798157,
+   "ripple_model_ma": 71.02495605930676
+  },
+  {
+   "case": "tt_p27_v270_i250",
+   "run": "20261231-235400-f7ecd9b",
+   "duty": 0.487816,
+   "vout_grid_v": 1.1970593292919671,
+   "vout_model_v": 1.207610617810818,
+   "ripple_grid_ma": 71.49097983382546,
+   "ripple_model_ma": 70.85285721811233
+  },
+  {
+   "case": "tt_p27_v300_i100",
+   "run": "20261231-155149-bfacaf3",
+   "duty": 0.4133,
+   "vout_grid_v": 1.1989328083746478,
+   "vout_model_v": 1.1972464173643977,
+   "ripple_grid_ma": 77.71492672407732,
+   "ripple_model_ma": 77.05242901872887
+  },
+  {
+   "case": "tt_p27_v300_i250",
+   "run": "20261231-235400-f7ecd9b",
+   "duty": 0.436633,
+   "vout_grid_v": 1.197116478263991,
+   "vout_model_v": 1.202218159667086,
+   "ripple_grid_ma": 78.2058523069935,
+   "ripple_model_ma": 77.61006696976774
+  },
+  {
+   "case": "tt_p27_v315_i100",
+   "run": "20261231-155149-bfacaf3",
+   "duty": 0.392773,
+   "vout_grid_v": 1.19727810155235,
+   "vout_model_v": 1.1949152613322644,
+   "ripple_grid_ma": 80.29063178955909,
+   "ripple_model_ma": 79.59434668975784
+  },
+  {
+   "case": "tt_p27_v315_i250",
+   "run": "20261231-235400-f7ecd9b",
+   "duty": 0.415434,
+   "vout_grid_v": 1.1971142670085628,
+   "vout_model_v": 1.2016853857286096,
+   "ripple_grid_ma": 81.10106827125918,
+   "ripple_model_ma": 80.49722035165172
+  }
+ ]
+}

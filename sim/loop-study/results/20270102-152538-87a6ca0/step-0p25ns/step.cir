@@ -1,0 +1,57 @@
+Behavioral buck: switching (s) and averaged (a) converters, same load step
+Vref ref 0 0.6
+Vramp ramp 0 PULSE(0.3 0.9 0 4.99e-07 0.5n 0.5n 5e-07)
+* switching converter
+Bms cs 0 V = 0.5*(1+tanh((V(eas)-V(ramp))/0.5m))
+Ts cs 0 gs 0 Z0=1k TD=5e-08
+Rts gs 0 1k
+Bsws sws 0 V = V(gs)*(3-0.35465*I(Vls))-(1-V(gs))*0.221839*I(Vls)
+Vls sws l1s 0
+Ls l1s l2s 4.7e-06 IC=0.05
+Rls l2s outs 0.15
+Resrs outs cos 0.01
+Cos cos 0 1e-05 IC=1.2
+Rloads outs 0 24
+R1s outs fbs 200000
+C3s outs zs 3e-11 IC=0.6
+R3s zs fbs 4000
+Rbs fbs 0 200000
+R2s fbs ps 180000
+C1s ps eas 6.8e-11 IC=0.038514
+C2s fbs eas 6e-13 IC=0.038514
+Gxs 0 xs ref fbs 0.001
+Rxs xs 0 1e+06
+Cxs xs 0 7.95775e-12 IC=0.561486
+Ees eas 0 xs 0 1
+* averaged converter
+Bma ca 0 V = min(max((V(eaa)-0.3)/0.6,0),1)
+Ta ca 0 ga 0 Z0=1k TD=5e-08
+Rta ga 0 1k
+Bswa swa 0 V = V(ga)*(3-0.35465*I(Vla))-(1-V(ga))*0.221839*I(Vla)
+Vla swa l1a 0
+La l1a l2a 4.7e-06 IC=0.05
+Rla l2a outa 0.15
+Resra outa coa 0.01
+Coa coa 0 1e-05 IC=1.2
+Rloada outa 0 24
+R1a outa fba 200000
+C3a outa za 3e-11 IC=0.6
+R3a za fba 4000
+Rba fba 0 200000
+R2a fba pa 180000
+C1a pa eaa 6.8e-11 IC=0.038514
+C2a fba eaa 6e-13 IC=0.038514
+Gxa 0 xa ref fba 0.001
+Rxa xa 0 1e+06
+Cxa xa 0 7.95775e-12 IC=0.561486
+Eea eaa 0 xa 0 1
+Is outs 0 PWL(0 0 0.00015 0 0.0001501 0.2 0.00025 0.2 0.0002501 0 0.000350125 0 0.000350225 0.2 0.000450125 0.2 0.000450225 0 0.00055025 0 0.00055035 0.2 0.00065025 0.2 0.00065035 0 0.000750375 0 0.000750475 0.2 0.000850375 0.2 0.000850475 0)
+Ia outa 0 PWL(0 0 0.00015 0 0.0001501 0.2 0.00025 0.2 0.0002501 0 0.000350125 0 0.000350225 0.2 0.000450125 0.2 0.000450225 0 0.00055025 0 0.00055035 0.2 0.00065025 0.2 0.00065035 0 0.000750375 0 0.000750475 0.2 0.000850375 0.2 0.000850475 0)
+.options reltol=1e-5 abstol=1e-10 vntol=1e-7
+.control
+set wr_singlescale
+tran 0.25n 0.000950375 0 0.25n uic
+wrdata step.txt v(outs) v(outa) v(eas) v(eaa) i(vls) i(vla)
+quit
+.endc
+.end

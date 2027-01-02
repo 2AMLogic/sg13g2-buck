@@ -37,7 +37,7 @@ The [SG13G2 model smoke and body-diode benches](sim/README.md#experiments) exerc
 **Upcoming design work**
 
 - **Input and gate drive.** [DR-0001](spec/decision-records/DR-0001-target-spec.md) proposes a 2.70–3.15 V delivered input and source-referenced HV gate drive. Qualification across temperature and during switch-node ringing requires additional device limits.
-- **Reference and error amplifier.** Feedback and comparators reuse [`sg13g2-bandgap`](https://github.com/2AMLogic/sg13g2-bandgap), [`sg13g2-opamp`](https://github.com/2AMLogic/sg13g2-opamp), and [`sg13g2-comparator`](https://github.com/2AMLogic/sg13g2-comparator) once loop compensation is sized.
+- **Reference and error amplifier.** Feedback and comparators reuse [`sg13g2-bandgap`](https://github.com/2AMLogic/sg13g2-bandgap), [`sg13g2-opamp`](https://github.com/2AMLogic/sg13g2-opamp), and [`sg13g2-comparator`](https://github.com/2AMLogic/sg13g2-comparator). The [loop study](sim/loop-study/README.md) sizes a behavioral compensation candidate and states the amplifier bandwidth and swing it needs.
 - **Power-stage layout and electromigration signoff.** Waits for a switching power stage that passes transient terminal-stress and shoot-through checks.
 
 ## Built agent-native
