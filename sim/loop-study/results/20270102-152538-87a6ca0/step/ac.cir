@@ -1,0 +1,36 @@
+Averaged converter, loop opened at the modulator input for AC only
+Vref ref 0 0.6
+* averaged converter
+Bma ca 0 V = min(max((V(ctl)-0.3)/0.6,0),1)
+Ta ca 0 ga 0 Z0=1k TD=5e-08
+Rta ga 0 1k
+Bswa swa 0 V = V(ga)*(3-0.35465*I(Vla))-(1-V(ga))*0.221839*I(Vla)
+Vla swa l1a 0
+La l1a l2a 4.7e-06 IC=0.05
+Rla l2a outa 0.15
+Resra outa coa 0.01
+Coa coa 0 1e-05 IC=1.2
+Rloada outa 0 4.8
+R1a outa fba 200000
+C3a outa za 3e-11 IC=0.6
+R3a za fba 4000
+Rba fba 0 200000
+R2a fba pa 180000
+C1a pa eaa 6.8e-11 IC=0.038514
+C2a fba eaa 6e-13 IC=0.038514
+Gxa 0 xa ref fba 0.001
+Rxa xa 0 1e+06
+Cxa xa 0 7.95775e-12 IC=0.561486
+Eea eaa 0 xa 0 1
+Lbreak eaa ctl 1e9
+Cbreak ctl inj 1e9
+Vinj inj 0 DC 0 AC 1
+.nodeset v(eaa)=0.56 v(ctl)=0.56 v(outa)=1.2
+.control
+set wr_singlescale
+ac dec 50 100 1meg
+let t = -v(eaa)/v(ctl)
+wrdata ac.txt t
+quit
+.endc
+.end
